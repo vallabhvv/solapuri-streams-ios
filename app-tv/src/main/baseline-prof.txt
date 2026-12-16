@@ -1,0 +1,14 @@
+# Ahead-of-time compile the app and the UI/player libraries it uses on every screen (slow TV boxes such as the
+# Fire TV Stick run them interpreted otherwise). Installed by androidx.profileinstaller on first start and compiled
+# by Android in the background.
+HSPLtop/iptv18/streams/**->**(**)**
+Ltop/iptv18/streams/**;
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/**->**(**)**
+HSPLandroidx/compose/foundation/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/material3/**->**(**)**
+HSPLandroidx/tv/material3/**->**(**)**
+HSPLandroidx/media3/exoplayer/**->**(**)**
+HSPLandroidx/media3/extractor/ts/**->**(**)**
+HSPLcoil3/**->**(**)**

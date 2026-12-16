@@ -1,0 +1,65 @@
+# XcodeGen spec: CI runs `xcodegen` here to create iosApp.xcodeproj (never committed; edit this file instead).
+name: iosApp
+options:
+  bundleIdPrefix: solapuristreams.iptv18
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources:
+      - iosApp
+      # The Android app's own font and logo files (one copy for both apps).
+      - path: ../core/designsystem/src/androidMain/res/font
+        buildPhase: resources
+      - path: ../brands/solapuristreams/src/main/res/drawable-nodpi/brand_logo.png
+        buildPhase: resources
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: Solapuri Streams
+        CFBundleShortVersionString: "0.1.7"
+        CFBundleVersion: "45"
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true # ProMotion 120 Hz for Compose
+        # IPTV servers are mostly plain http (Android allows it in streams_network_security_config.xml).
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    # MobileVLCKit 3.7.5 (VideoLAN, LGPL 2.1, dynamic framework): downloaded and checksummed by CI into Vendor/ (see .github/workflows/ci.yml).
+    dependencies:
+      - framework: Vendor/MobileVLCKit.xcframework
+        embed: true # a dynamic framework: copied into the app
+      - sdk: libc++.tbd
+      - sdk: libxml2.tbd
+      - sdk: libz.tbd
+      - sdk: libbz2.tbd
+      - sdk: libiconv.tbd
+      - sdk: QuartzCore.framework
+      - sdk: CoreText.framework
+      - sdk: AVFoundation.framework
+      - sdk: Security.framework
+      - sdk: CFNetwork.framework
+      - sdk: AudioToolbox.framework
+      - sdk: OpenGLES.framework
+      - sdk: CoreGraphics.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: solapuristreams.iptv18.top
+        PRODUCT_NAME: SolapuriStreams
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"
+        # The framework comes from Gradle (:app-ios:link<Debug|Release>FrameworkIos<SimulatorArm64|Arm64>),
+        # which must run before xcodebuild (see .github/workflows/ci.yml).
+        KMP_BUILD: debug
+        KMP_TARGET: iosArm64
+        "KMP_TARGET[sdk=iphonesimulator*]": iosSimulatorArm64
+        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/../app-ios/build/bin/$(KMP_TARGET)/$(KMP_BUILD)Framework"]
+        OTHER_LDFLAGS: ["$(inherited)", -framework, Shared]
+      configs:
+        Release:
+          KMP_BUILD: release

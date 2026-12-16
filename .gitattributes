@@ -1,0 +1,14 @@
+# Normalise text to LF in the repository; Windows scripts stay CRLF, the Unix wrapper stays LF.
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+gradlew text eol=lf
+*.sh text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary
+*.jar binary
+*.apk binary

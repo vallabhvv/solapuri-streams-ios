@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window background shown before Compose draws; matches the design token bg (Dusty Amethyst). -->
+    <color name="streams_window_background">#FF121115</color>
+
+    <style name="Theme.Streams" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/streams_window_background</item>
+        <item name="android:colorBackground">@color/streams_window_background</item>
+        <item name="android:navigationBarColor">@color/streams_window_background</item>
+        <item name="android:statusBarColor">@color/streams_window_background</item>
+    </style>
+</resources>

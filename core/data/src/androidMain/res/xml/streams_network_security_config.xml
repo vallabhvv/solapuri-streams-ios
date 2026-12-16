@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IPTV servers are entered by the user at runtime and many only serve plain HTTP, so cleartext cannot be limited
+  to known hosts at build time. The app warns the user when a playlist uses http (see onboarding). Only system CAs
+  are trusted; user-installed CAs are not.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
