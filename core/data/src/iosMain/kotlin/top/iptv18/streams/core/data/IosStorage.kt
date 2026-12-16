@@ -49,7 +49,7 @@ internal fun appSupportDir(): String =
 
 /** A preferences file (the iOS counterpart of Android's "settings"/"options" DataStore files). */
 internal fun preferencesStore(path: String): DataStore<Preferences> =
-    PreferenceDataStoreFactory.createWithPath(produceFile = { path.toPath() })
+    PreferenceDataStoreFactory.createWithPath(produceFile = { path.toPath().also { FileSystem.SYSTEM.createDirectories(it.parent!!) } })
 
 /**
  * Secrets in the iOS Keychain (this device only, readable after the first unlock), like Android's non-exportable
