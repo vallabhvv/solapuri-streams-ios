@@ -33,6 +33,8 @@ import top.iptv18.streams.core.designsystem.bundleBytes
 import top.iptv18.streams.core.model.CategoryIds
 import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.PlaybackRequest
+import top.iptv18.streams.core.model.SyncState
+import kotlinx.coroutines.flow.first
 import top.iptv18.streams.core.player.IosPlayerScreen
 import top.iptv18.streams.core.player.VideoEngine
 import top.iptv18.streams.feature.catalog.BrandIntro
@@ -74,7 +76,9 @@ private fun App(engine: VideoEngine) {
                 graph.playlists.setActive(id)
                 status = "Importing the playlist…"
                 graph.sync.start(id).join()
-                val first = graph.catalog.guideChannels(id, CategoryIds.ALL, includeLocked = true).first()
+                (graph.sync.state(id).first() as? SyncState.Failed)?.let { failed -> status = "Import failed: ${failed.message}"; return@LaunchedEffect }
+                val first = graph.catalog.guideChannels(id, CategoryIds.ALL, includeLocked = true).firstOrNull()
+                    ?: run { status = "The playlist has no channels."; return@LaunchedEffect }
                 playing = PlaybackRequest(id, ContentKind.LIVE, first.id, contextId = CategoryIds.ALL)
             }.onFailure { status = it.userMessage() }
         }

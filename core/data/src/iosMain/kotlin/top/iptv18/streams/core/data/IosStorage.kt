@@ -25,6 +25,7 @@ import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
+import platform.Foundation.NSLog
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
@@ -65,6 +66,7 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
             kSecValueData to data,
             kSecAttrAccessible to bridged(kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly),
         ) { SecItemAdd(it, null) }
+        if (status != errSecSuccess) NSLog("Keychain add failed: $status")
         if (status != errSecSuccess) throw UserFacingException("The password could not be stored securely on this device (Keychain error $status).")
         return PREFIX + id
     }
@@ -78,6 +80,7 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
                 kSecReturnData to bridged(kCFBooleanTrue),
                 kSecMatchLimit to bridged(kSecMatchLimitOne),
             ) { SecItemCopyMatching(it, out.ptr) }
+            if (status != errSecSuccess) NSLog("Keychain read failed: $status")
             if (status != errSecSuccess) throw UserFacingException("The saved password could not be read (Keychain error $status). Enter it again in the playlist settings.")
             CFBridgingRelease(out.value) as NSData
         }
