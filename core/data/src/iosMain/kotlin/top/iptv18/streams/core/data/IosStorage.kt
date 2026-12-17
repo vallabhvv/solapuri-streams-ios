@@ -65,7 +65,7 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
             kSecValueData to data,
             kSecAttrAccessible to bridged(kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly),
         ) { SecItemAdd(it, null) }
-        check(status == errSecSuccess) { "Keychain refused the secret ($status)" }
+        if (status != errSecSuccess) throw UserFacingException("The password could not be stored securely on this device (Keychain error $status).")
         return PREFIX + id
     }
 
@@ -78,7 +78,7 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
                 kSecReturnData to bridged(kCFBooleanTrue),
                 kSecMatchLimit to bridged(kSecMatchLimitOne),
             ) { SecItemCopyMatching(it, out.ptr) }
-            check(status == errSecSuccess) { "Keychain item missing ($status)" }
+            if (status != errSecSuccess) throw UserFacingException("The saved password could not be read (Keychain error $status). Enter it again in the playlist settings.")
             CFBridgingRelease(out.value) as NSData
         }
         val bytes = ByteArray(data.length.toInt())

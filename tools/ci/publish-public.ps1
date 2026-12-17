@@ -25,6 +25,6 @@ $subject = Invoke-Git log -1 --format=%s HEAD
 $parent = & $git -C $repo rev-parse -q --verify refs/heads/public
 $parentArgs = if ($parent) { @('-p', $parent) } else { @() }
 $commit = Invoke-Git commit-tree $tree @parentArgs -m "$subject (snapshot of $head)"
-Invoke-Git update-ref refs/heads/public $commit | Out-Null
-Invoke-Git push public refs/heads/public:refs/heads/main
+Invoke-Git push public "${commit}:refs/heads/main"
+Invoke-Git update-ref refs/heads/public $commit | Out-Null # only once it is on GitHub
 Write-Host "Published $head as $($commit.Substring(0, 7)) to the public repo."

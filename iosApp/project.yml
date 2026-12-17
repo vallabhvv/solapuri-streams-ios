@@ -53,6 +53,9 @@ targets:
         PRODUCT_NAME: SolapuriStreams
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGNING_ALLOWED: "NO"
+        # Simulator: Xcode's local ad-hoc signature (no Apple account) so the app gets its Keychain (unsigned apps get none).
+        "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "YES"
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
         # The framework comes from Gradle (:app-ios:link<Debug|Release>FrameworkIos<SimulatorArm64|Arm64>),
         # which must run before xcodebuild (see .github/workflows/ci.yml).
         KMP_BUILD: debug
