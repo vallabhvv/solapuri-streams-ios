@@ -15,9 +15,13 @@ import kotlinx.cinterop.value
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
+import platform.CoreFoundation.CFDictionaryAddValue
+import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFStringRef
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.CoreFoundation.CFRelease
-import platform.CoreFoundation.CFRetain
 import platform.CoreFoundation.CFTypeRef
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
@@ -61,11 +65,12 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
         val id = randomUuid()
         val bytes = plain.encodeToByteArray()
         val data = memScoped { NSData.create(bytes = allocArrayOf(bytes), length = bytes.size.toULong()) }
-        val status = withQuery(
-            id,
-            kSecValueData to data,
-            kSecAttrAccessible to bridged(kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly),
-        ) { SecItemAdd(it, null) }
+        val dataRef = CFBridgingRetain(data)
+        val status = try {
+            withQuery(id, kSecValueData to dataRef, kSecAttrAccessible to kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly) { SecItemAdd(it, null) }
+        } finally {
+            CFRelease(dataRef)
+        }
         if (status != errSecSuccess) NSLog("Keychain add failed: $status")
         if (status != errSecSuccess) throw UserFacingException("The password could not be stored securely on this device (Keychain error $status).")
         return PREFIX + id
@@ -75,11 +80,9 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
         require(sealed.startsWith(PREFIX)) { "Not a keychain reference" }
         val data = memScoped {
             val out = alloc<CFTypeRefVar>()
-            val status = withQuery(
-                sealed.removePrefix(PREFIX),
-                kSecReturnData to bridged(kCFBooleanTrue),
-                kSecMatchLimit to bridged(kSecMatchLimitOne),
-            ) { SecItemCopyMatching(it, out.ptr) }
+            val status = withQuery(sealed.removePrefix(PREFIX), kSecReturnData to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne) {
+                SecItemCopyMatching(it, out.ptr)
+            }
             if (status != errSecSuccess) NSLog("Keychain read failed: $status")
             if (status != errSecSuccess) throw UserFacingException("The saved password could not be read (Keychain error $status). Enter it again in the playlist settings.")
             CFBridgingRelease(out.value) as NSData
@@ -89,24 +92,26 @@ class KeychainCredentialVault(private val service: String = "solapuristreams.cre
         return bytes.decodeToString()
     }
 
-    /** Generic-password query for [account] plus [extra] entries, as a CFDictionary for the Security calls. */
-    private fun withQuery(account: String, vararg extra: Pair<CFTypeRef?, Any?>, call: (CFDictionaryRef?) -> Int): Int {
-        val map = HashMap<Any?, Any?>()
-        map[bridged(kSecClass)] = bridged(kSecClassGenericPassword)
-        map[bridged(kSecAttrService)] = service
-        map[bridged(kSecAttrAccount)] = account
-        extra.forEach { (k, v) -> map[bridged(k)] = v }
-        @Suppress("UNCHECKED_CAST")
-        val dict = CFBridgingRetain(map) as CFDictionaryRef?
+    /**
+     * Generic-password query for [account] plus [extra] entries, built with CoreFoundation itself: values must reach the
+     * Keychain as Apple's own constants (a Kotlin-bridged true is not kCFBooleanTrue and gives errSecParam, -50).
+     */
+    private fun withQuery(account: String, vararg extra: Pair<CFStringRef?, CFTypeRef?>, call: (CFDictionaryRef?) -> Int): Int {
+        val dict = CFDictionaryCreateMutable(null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
+        val serviceRef = CFBridgingRetain(service)
+        val accountRef = CFBridgingRetain(account)
         try {
+            CFDictionaryAddValue(dict, kSecClass, kSecClassGenericPassword)
+            CFDictionaryAddValue(dict, kSecAttrService, serviceRef)
+            CFDictionaryAddValue(dict, kSecAttrAccount, accountRef)
+            extra.forEach { (k, v) -> CFDictionaryAddValue(dict, k, v) }
             return call(dict)
         } finally {
-            dict?.let { CFRelease(it) }
+            CFRelease(serviceRef)
+            CFRelease(accountRef)
+            CFRelease(dict)
         }
     }
-
-    /** A Security/CoreFoundation constant as an Objective-C object (retained first, so releasing it is balanced). */
-    private fun bridged(ref: CFTypeRef?): Any? = CFBridgingRelease(CFRetain(ref))
 
     private companion object {
         const val PREFIX = "kc1:"
