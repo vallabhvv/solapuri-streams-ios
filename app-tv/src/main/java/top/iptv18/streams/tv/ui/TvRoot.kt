@@ -1,5 +1,8 @@
 package top.iptv18.streams.tv.ui
 
+import top.iptv18.streams.brand.Brand
+import top.iptv18.streams.brand.logoRes
+
 import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -162,7 +165,7 @@ fun TvRoot() {
     }
     if (intro) {
         top.iptv18.streams.feature.catalog.BrandIntro(
-            logoImage = androidx.compose.ui.res.painterResource(top.iptv18.streams.brand.Brand.logoRes),
+            logoImage = androidx.compose.ui.res.painterResource(Brand.logoRes),
             name = top.iptv18.streams.brand.Brand.DISPLAY_NAME,
             tagline = top.iptv18.streams.brand.Brand.TAGLINE,
             tv = true,

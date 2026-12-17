@@ -22,6 +22,8 @@ interface StreamsGraph {
     val parental: ParentalRepository
     val backup: BackupRepository
     val catchUp: CatchUpRepository
+    val reminders: ReminderScheduler
+    val media: top.iptv18.streams.core.data.media.MediaDownloads
     /** The playlist in use. */
     val activePlaylistId: Long?
 }

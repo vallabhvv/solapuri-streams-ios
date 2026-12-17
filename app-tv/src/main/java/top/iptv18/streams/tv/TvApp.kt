@@ -23,7 +23,7 @@ class TvApp : Application(), AppGraphOwner, SingletonImageLoader.Factory {
         graph.onAppStart() // schedules the 12-hour guide refresh
         // Settings opens over the full-screen player, so the stream keeps playing behind it.
         PlayerHooks.settingsPanel = { onClose, openInApp ->
-            CompositionLocalProvider(LocalAppGraph provides graph) {
+            CompositionLocalProvider(LocalAppGraph provides graph, top.iptv18.streams.feature.catalog.LocalStreamsGraph provides graph) {
                 top.iptv18.streams.feature.catalog.UserTheme(Brand.tokens) { tokens, fontScale ->
                     StreamsTheme(tokens = tokens, fontScale = fontScale) {
                         StreamsTvTheme(tokens = tokens, fontScale = fontScale) {

@@ -27,7 +27,7 @@ internal expect fun rememberPlayerEpg(): EpgRepository
 internal expect fun PlayerReminderPopups(onWatch: (PlaybackRequest) -> Unit)
 
 /** "1:02:03" or "2:03" (as PlayerActivity.formatTime). */
-internal fun formatPlayTime(ms: Long): String {
+fun formatPlayTime(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600
     val m = (total % 3600) / 60

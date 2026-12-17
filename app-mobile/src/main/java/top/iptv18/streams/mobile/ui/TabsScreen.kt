@@ -58,13 +58,6 @@ import top.iptv18.streams.feature.catalog.SeriesViewModel
 import top.iptv18.streams.feature.catalog.Texts
 import top.iptv18.streams.feature.catalog.graphViewModel
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    LIVE("Live TV", top.iptv18.streams.core.designsystem.StreamsLineIcons.Tv),
-    MOVIES("Movies", top.iptv18.streams.core.designsystem.StreamsLineIcons.Film),
-    SERIES("Series", top.iptv18.streams.core.designsystem.StreamsLineIcons.Library),
-    SEARCH("Search", top.iptv18.streams.core.designsystem.StreamsLineIcons.Search),
-    SETTINGS("Settings", top.iptv18.streams.core.designsystem.StreamsLineIcons.Settings),
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

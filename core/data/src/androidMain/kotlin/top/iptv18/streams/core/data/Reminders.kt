@@ -37,13 +37,13 @@ data class Reminder(
  * TV guide › long press › Set reminder. A reminder fires [minutesBefore] the programme starts: while the app is on
  * screen it shows a pop-up (Watch / Dismiss); otherwise a notification that opens the channel.
  */
-class ReminderRepository(private val context: Context, private val db: StreamsDatabase) {
+class ReminderRepository(private val context: Context, private val db: StreamsDatabase) : ReminderScheduler {
 
     /** "channelId@startMs" of every reminder of a playlist (the guide marks those programmes). */
-    fun keys(playlistId: Long): Flow<Set<String>> =
+    override fun keys(playlistId: Long): Flow<Set<String>> =
         db.reminders().observe(playlistId).map { list -> list.mapTo(HashSet()) { key(it.channelId, it.startMs) } }
 
-    suspend fun set(playlistId: Long, channelId: String, channelName: String, title: String, startMs: Long, minutesBefore: Int) {
+    override suspend fun set(playlistId: Long, channelId: String, channelName: String, title: String, startMs: Long, minutesBefore: Int) {
         val at = (startMs - minutesBefore * 60_000L).coerceAtLeast(System.currentTimeMillis())
         db.reminders().upsert(ReminderEntity(playlistId, channelId, startMs, title, channelName, at))
         val work = OneTimeWorkRequestBuilder<ReminderWorker>()
@@ -54,7 +54,7 @@ class ReminderRepository(private val context: Context, private val db: StreamsDa
         _changed.value += 1
     }
 
-    suspend fun remove(playlistId: Long, channelId: String, startMs: Long) {
+    override suspend fun remove(playlistId: Long, channelId: String, startMs: Long) {
         db.reminders().delete(playlistId, channelId, startMs)
         WorkManager.getInstance(context).cancelUniqueWork(workName(playlistId, channelId, startMs))
         _changed.value += 1

@@ -115,7 +115,7 @@ class MediaStorage(private val context: Context) {
             ?: throw IllegalStateException("Could not read the file.")
 
     companion object {
-        const val ROOT = "Solapuri"
+        const val ROOT = MEDIA_ROOT
         const val BACKUP = "Backup"
         const val MOVIES = "Movie"
         const val SERIES = "Series"

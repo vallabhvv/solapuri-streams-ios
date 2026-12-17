@@ -14,6 +14,7 @@ kotlin {
             implementation(project(":core:designsystem"))
             implementation(libs.kotlinx.coroutines.core)
             api(libs.androidx.lifecycle.viewmodel)
+            api(libs.androidx.lifecycle.viewmodel.compose)
         }
         androidMain.dependencies {
             api(project(":core:player"))

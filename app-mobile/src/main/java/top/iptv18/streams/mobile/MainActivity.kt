@@ -12,6 +12,9 @@ import top.iptv18.streams.core.data.media.MediaNotifier
 import top.iptv18.streams.core.designsystem.StreamsTheme
 import top.iptv18.streams.core.player.PlayerHooks
 import top.iptv18.streams.feature.catalog.LocalAppGraph
+import top.iptv18.streams.feature.catalog.LocalPlay
+import top.iptv18.streams.feature.catalog.LocalStreamsGraph
+import top.iptv18.streams.core.player.Playback
 import top.iptv18.streams.mobile.ui.MobileRoot
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +29,7 @@ class MainActivity : ComponentActivity() {
             handleOpen(intent)
         }
         setContent {
-            CompositionLocalProvider(LocalAppGraph provides graph) {
+            CompositionLocalProvider(LocalAppGraph provides graph, LocalStreamsGraph provides graph, LocalPlay provides { Playback.start(this, it) }) {
                 top.iptv18.streams.feature.catalog.UserTheme(Brand.tokens) { tokens, fontScale ->
                     StreamsTheme(tokens = tokens, fontScale = fontScale) {
                         MobileRoot()

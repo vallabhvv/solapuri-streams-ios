@@ -1,5 +1,8 @@
 package top.iptv18.streams.tv.ui
 
+import top.iptv18.streams.brand.Brand
+import top.iptv18.streams.brand.logoRes
+
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,7 +74,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
-import top.iptv18.streams.brand.Brand
 import top.iptv18.streams.core.designsystem.StreamsIcons
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
 import top.iptv18.streams.core.model.CategoryIds

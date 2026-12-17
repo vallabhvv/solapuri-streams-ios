@@ -34,6 +34,7 @@ include(":source:xtream")
 include(":source:m3u")
 include(":source:xmltv")
 include(":feature:catalog")
+include(":feature:phone")
 include(":brands:solapuristreams")
 include(":app-ios") // iOS: Kotlin Multiplatform framework used by iosApp/ (builds only on macOS)
 

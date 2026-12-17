@@ -66,13 +66,13 @@ class AppGraph(context: Context, val userAgent: String, private val updateConfig
     }
 
     /** Programme reminders set in the TV guide. */
-    val reminders: ReminderRepository by lazy { ReminderRepository(appContext, database) }
+    override val reminders: ReminderRepository by lazy { ReminderRepository(appContext, database) }
 
     /** True while one of the app's screens is on screen (reminder pop-ups instead of notifications). */
     val appVisible = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Downloads (movies, episodes, catch-up) and live recordings, saved to Download/Solapuri. */
-    val media: top.iptv18.streams.core.data.media.MediaJobs by lazy {
+    override val media: top.iptv18.streams.core.data.media.MediaJobs by lazy {
         top.iptv18.streams.core.data.media.MediaJobs(appContext, database, playback, httpClient, appScope)
     }
 

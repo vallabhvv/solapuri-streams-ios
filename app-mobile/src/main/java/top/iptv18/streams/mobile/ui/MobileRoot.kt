@@ -1,5 +1,8 @@
 package top.iptv18.streams.mobile.ui
 
+import top.iptv18.streams.brand.Brand
+import top.iptv18.streams.brand.logoRes
+
 import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,7 +71,7 @@ fun MobileRoot() {
         }
         if (intro) {
             top.iptv18.streams.feature.catalog.BrandIntro(
-                logoImage = androidx.compose.ui.res.painterResource(top.iptv18.streams.brand.Brand.logoRes),
+                logoImage = androidx.compose.ui.res.painterResource(Brand.logoRes),
                 name = top.iptv18.streams.brand.Brand.DISPLAY_NAME,
                 tagline = top.iptv18.streams.brand.Brand.TAGLINE,
                 tv = false,
@@ -168,6 +171,7 @@ private fun MainNavigation(state: RootState.Ready, root: RootViewModel) {
         composable(Routes.HOME) {
             HomeScreen(
                 onOpen = { destination -> nav.navigate(routeFor(destination)) },
+                updateBubble = { UpdateBubble(it) },
                 onOpenDetails = { item ->
                     val showId = item.parentId
                     if (item.kind == top.iptv18.streams.core.model.ContentKind.EPISODE) {

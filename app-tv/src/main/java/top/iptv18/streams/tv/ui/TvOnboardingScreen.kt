@@ -1,5 +1,8 @@
 package top.iptv18.streams.tv.ui
 
+import top.iptv18.streams.brand.Brand
+import top.iptv18.streams.brand.logoRes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,7 +61,6 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
-import top.iptv18.streams.brand.Brand
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
 import top.iptv18.streams.core.model.SyncState
 import top.iptv18.streams.feature.catalog.OnboardingMode

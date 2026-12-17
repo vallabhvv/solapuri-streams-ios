@@ -37,39 +37,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-enum class MediaKind { RECORDING, MOVIE, EPISODE, CATCHUP }
-enum class MediaStatus { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
-
-/** A download or recording as shown in the app. */
-data class MediaJob(
-    val id: Long,
-    val kind: MediaKind,
-    val status: MediaStatus,
-    val title: String,
-    val subtitle: String?,
-    val image: String?,
-    val playlistId: Long,
-    val itemId: String,
-    val fileUri: String?,
-    val folder: String,
-    val fileName: String?,
-    val bytes: Long,
-    val totalBytes: Long?,
-    val error: String?,
-    val createdAt: Long,
-    val finishedAt: Long?,
-    val stopAtMs: Long?,
-    /** Catch-up: programme start; recordings: when recording began. */
-    val startMs: Long? = null,
-) {
-    val active: Boolean get() = status == MediaStatus.QUEUED || status == MediaStatus.RUNNING
-    val progress: Float? get() = totalBytes?.takeIf { it > 0 }?.let { (bytes.toFloat() / it).coerceIn(0f, 1f) }
-    val location: String get() = "Download/${MediaStorage.ROOT}/$folder" + (fileName?.let { "/$it" } ?: "")
-
-    /** Plays the saved file in the app's player. */
-    fun playRequest(): PlaybackRequest? = fileUri?.let { PlaybackRequest(playlistId, ContentKind.LOCAL, it, titleHint = title) }
-}
-
 /**
  * Downloads (movies, episodes, catch-up) and live recordings, saved under Download/Solapuri/. Jobs are stored in the
  * database; a foreground service keeps the app running while any job is active. Downloads run one at a time (each
@@ -81,7 +48,7 @@ class MediaJobs(
     private val playback: PlaybackRepository,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
-) {
+) : MediaDownloads {
     private val dao get() = db.mediaJobs()
     private val storage = MediaStorage(context)
     private val running = ConcurrentHashMap<Long, Job>()
@@ -89,12 +56,12 @@ class MediaJobs(
     private val stopRequested = ConcurrentHashMap.newKeySet<Long>()
     private val downloadLock = Mutex()
 
-    val jobs: StateFlow<List<MediaJob>> = dao.observeAll()
+    override val jobs: StateFlow<List<MediaJob>> = dao.observeAll()
         .map { list -> list.map { it.toModel() } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Channel ids being recorded now (the player shows REC for them). */
-    val recordingChannels: Flow<Set<String>> =
+    override val recordingChannels: Flow<Set<String>> =
         jobs.map { list -> list.filter { it.kind == MediaKind.RECORDING && it.active }.map { it.itemId }.toSet() }
 
     /** At start: jobs left running by an earlier app process were interrupted. */
@@ -115,7 +82,7 @@ class MediaJobs(
 
     // ---- starting jobs ----
 
-    suspend fun downloadMovie(playlistId: Long, movieId: String): Long {
+    override suspend fun downloadMovie(playlistId: Long, movieId: String): Long {
         val movie = db.movies().get(playlistId, movieId) ?: throw UserFacingException("Movie not found. Refresh the playlist.")
         return enqueue(
             MediaJobEntity(
@@ -126,7 +93,7 @@ class MediaJobs(
         )
     }
 
-    suspend fun downloadEpisode(playlistId: Long, episodeId: String): Long {
+    override suspend fun downloadEpisode(playlistId: Long, episodeId: String): Long {
         val episode = db.episodes().get(playlistId, episodeId) ?: throw UserFacingException("Episode not found. Open the series again.")
         val series = db.series().get(playlistId, episode.seriesId)
         val seriesName = series?.name ?: "Series"
@@ -141,7 +108,7 @@ class MediaJobs(
         )
     }
 
-    suspend fun downloadCatchUp(request: PlaybackRequest, programme: String, channelName: String): Long {
+    override suspend fun downloadCatchUp(request: PlaybackRequest, programme: String, channelName: String): Long {
         require(request.kind == ContentKind.CATCHUP)
         return enqueue(
             MediaJobEntity(
@@ -154,7 +121,7 @@ class MediaJobs(
     }
 
     /** Records a live channel from now until [stopAtMs]. */
-    suspend fun record(playlistId: Long, channelId: String, stopAtMs: Long, programme: String?): Long {
+    override suspend fun record(playlistId: Long, channelId: String, stopAtMs: Long, programme: String?): Long {
         val channel = db.channels().get(playlistId, channelId) ?: throw UserFacingException("Channel not found. Refresh the playlist.")
         jobs.value.firstOrNull { it.kind == MediaKind.RECORDING && it.active && it.itemId == channelId }?.let { return it.id }
         val id = dao.insert(
@@ -170,13 +137,13 @@ class MediaJobs(
     }
 
     /** Ends a recording now and keeps what was recorded. */
-    fun stopRecording(id: Long) {
+    override fun stopRecording(id: Long) {
         stopRequested += id
         calls[id]?.cancel()
     }
 
     /** Stops a job; a cancelled download's partial file is deleted. */
-    fun cancel(id: Long) {
+    override fun cancel(id: Long) {
         scope.launch {
             val job = dao.get(id) ?: return@launch
             if (job.kind == MediaKind.RECORDING.name) {
@@ -191,7 +158,7 @@ class MediaJobs(
     }
 
     /** Continues an interrupted or failed download where it stopped. */
-    fun retry(id: Long) {
+    override fun retry(id: Long) {
         scope.launch {
             val job = dao.get(id) ?: return@launch
             if (job.kind == MediaKind.RECORDING.name || running.containsKey(id)) return@launch
@@ -201,7 +168,7 @@ class MediaJobs(
     }
 
     /** Removes the entry; [deleteFile] also deletes the saved video. */
-    fun remove(id: Long, deleteFile: Boolean) {
+    override fun remove(id: Long, deleteFile: Boolean) {
         scope.launch {
             val job = dao.get(id) ?: return@launch
             running.remove(id)?.cancel()

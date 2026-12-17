@@ -24,7 +24,7 @@ class TvMainActivity : ComponentActivity() {
             playFromReminder(intent)
         }
         setContent {
-            CompositionLocalProvider(LocalAppGraph provides graph) {
+            CompositionLocalProvider(LocalAppGraph provides graph, top.iptv18.streams.feature.catalog.LocalStreamsGraph provides graph) {
                 // Material 3 theme for text fields/dialogs, tv-material theme for focusable TV components.
                 UserTheme(Brand.tokens) { tokens, fontScale ->
                     StreamsTheme(tokens = tokens, fontScale = fontScale, tv = true) {

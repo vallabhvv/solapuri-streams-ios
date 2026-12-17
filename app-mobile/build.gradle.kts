@@ -14,6 +14,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:catalog"))
+    implementation(project(":feature:phone"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

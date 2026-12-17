@@ -46,6 +46,8 @@ class IosAppGraph(val userAgent: String) : StreamsGraph {
     override val parental: ParentalRepository by lazy { ParentalRepository(database, settings) }
     override val backup: BackupRepository by lazy { BackupRepository(database, playlists, settings, options) }
     override val catchUp: CatchUpRepository by lazy { CatchUpRepository(catalog, playlists, epg, xtream, parental) }
+    override val reminders: ReminderScheduler by lazy { IosReminders(database) }
+    override val media: top.iptv18.streams.core.data.media.MediaDownloads by lazy { top.iptv18.streams.core.data.media.IosMediaDownloads() }
 
     /** The playlist in use (for its own User-Agent); kept current from [onAppStart]. */
     @Volatile

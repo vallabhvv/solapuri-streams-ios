@@ -19,11 +19,13 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":core:designsystem"))
             implementation(project(":feature:catalog"))
+            implementation(project(":feature:phone"))
             implementation(project(":core:data"))
             api(project(":core:player"))
             implementation(libs.cmp.runtime)
             implementation(libs.cmp.foundation)
             implementation(libs.cmp.ui)
+            implementation(libs.cmp.lifecycle.runtime.compose)
         }
     }
 }
