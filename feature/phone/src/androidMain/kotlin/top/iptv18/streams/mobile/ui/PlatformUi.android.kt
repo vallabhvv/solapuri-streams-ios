@@ -54,7 +54,9 @@ actual fun rememberSavePermissions(): (() -> Unit) -> Unit {
     }
 }
 
-actual fun dayAndDate(epochMs: Long): String = android.text.format.DateFormat.format("EEE, d MMM", epochMs).toString()
+actual fun formatLocalDate(epochMs: Long, pattern: String): String = android.text.format.DateFormat.format(pattern, epochMs).toString()
+
+actual fun isToday(epochMs: Long): Boolean = android.text.format.DateUtils.isToday(epochMs)
 
 actual fun hourOfDay(epochMs: Long): Int = java.util.Calendar.getInstance().apply { timeInMillis = epochMs }.get(java.util.Calendar.HOUR_OF_DAY)
 

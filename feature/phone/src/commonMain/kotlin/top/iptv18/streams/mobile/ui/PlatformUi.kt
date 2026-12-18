@@ -40,8 +40,11 @@ fun MediaMessages(vm: MediaViewModel) {
     }
 }
 
-/** "Wed, 16 Dec" in the device's language (Home's date line). */
-expect fun dayAndDate(epochMs: Long): String
+/** A date in the device's language, Android DateFormat [pattern] such as "EEE, d MMM" (iOS: the same fields, localised). */
+expect fun formatLocalDate(epochMs: Long, pattern: String): String
+
+/** True when [epochMs] is on today's date in the device's time zone. */
+expect fun isToday(epochMs: Long): Boolean
 
 /** Hour of the day 0-23 in the device's time zone. */
 expect fun hourOfDay(epochMs: Long): Int

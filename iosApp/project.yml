@@ -13,7 +13,7 @@ targets:
       # The Android app's own font and logo files (one copy for both apps).
       - path: ../core/designsystem/src/androidMain/res/font
         buildPhase: resources
-      - path: ../brands/solapuristreams/src/main/res/drawable-nodpi/brand_logo.png
+      - path: ../brands/solapuristreams/src/androidMain/res/drawable-nodpi/brand_logo.png
         buildPhase: resources
     info:
       path: iosApp/Info.plist

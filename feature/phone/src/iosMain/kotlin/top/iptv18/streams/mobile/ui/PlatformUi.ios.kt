@@ -73,10 +73,12 @@ actual fun rememberTimeFormat(): TimeText = remember {
 actual fun rememberSavePermissions(): (() -> Unit) -> Unit = { block -> block() }
 private fun nsDate(ms: Long) = NSDate.dateWithTimeIntervalSince1970(ms / 1000.0)
 
-actual fun dayAndDate(epochMs: Long): String = NSDateFormatter().apply {
+actual fun formatLocalDate(epochMs: Long, pattern: String): String = NSDateFormatter().apply {
     locale = NSLocale.currentLocale
-    setLocalizedDateFormatFromTemplate("EEE d MMM")
+    setLocalizedDateFormatFromTemplate(pattern.filter { it.isLetter() }) // a template lists fields only
 }.stringFromDate(nsDate(epochMs))
+
+actual fun isToday(epochMs: Long): Boolean = platform.Foundation.NSCalendar.currentCalendar.isDateInToday(nsDate(epochMs))
 
 actual fun hourOfDay(epochMs: Long): Int =
     platform.Foundation.NSCalendar.currentCalendar.component(platform.Foundation.NSCalendarUnitHour, nsDate(epochMs)).toInt()

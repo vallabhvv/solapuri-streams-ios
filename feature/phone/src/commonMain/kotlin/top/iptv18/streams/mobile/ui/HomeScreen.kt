@@ -274,7 +274,7 @@ private fun HomeHeader(
     val extras = StreamsThemeExtras.current
     val now = rememberNow()
     val timeFormat = rememberTimeFormat()
-    val timeLine = timeFormat.format(now) + "  ·  " + dayAndDate(now)
+    val timeLine = timeFormat.format(now) + "  ·  " + formatLocalDate(now, "EEE, d MMM")
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(brandLogo(), contentDescription = null, modifier = Modifier.size(if (wide) 44.dp else 48.dp).clip(CircleShape))

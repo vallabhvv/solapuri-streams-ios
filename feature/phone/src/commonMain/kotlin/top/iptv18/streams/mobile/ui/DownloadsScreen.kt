@@ -1,11 +1,5 @@
 package top.iptv18.streams.mobile.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -14,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,21 +56,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.iptv18.streams.core.data.media.MediaJob
 import top.iptv18.streams.core.data.media.MediaKind
 import top.iptv18.streams.core.data.media.MediaStatus
 import top.iptv18.streams.core.designsystem.StreamsIcons
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
-import top.iptv18.streams.core.player.Playback
 import top.iptv18.streams.feature.catalog.MediaViewModel
 import top.iptv18.streams.feature.catalog.Texts
-import top.iptv18.streams.feature.catalog.graphViewModel
+import top.iptv18.streams.feature.catalog.sharedViewModel
 
 /** Shared by the Downloads screen and the Download buttons, so they show the same jobs. */
 
@@ -89,11 +79,11 @@ fun DownloadsScreen(onBack: () -> Unit) {
     val vm = mediaViewModel()
     val jobs by vm.jobs.collectAsStateWithLifecycle()
     val extras = StreamsThemeExtras.current
-    val context = LocalContext.current
+    val startPlayback = top.iptv18.streams.feature.catalog.LocalPlay.current
     val confirmDelete = remember { mutableStateOf<MediaJob?>(null) }
     val confirmCancel = remember { mutableStateOf<MediaJob?>(null) }
     var folder by rememberSaveable { mutableStateOf<Folder?>(null) }
-    BackHandler(enabled = folder != null) { folder = null }
+    PlatformBackHandler(enabled = folder != null) { folder = null }
     MediaMessages(vm)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
@@ -143,7 +133,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
                         items(list, key = { it.id }) { job ->
                             JobRow(
                                 job = job,
-                                onPlay = { job.playRequest()?.let { Playback.start(context, it) } },
+                                onPlay = { job.playRequest()?.let { startPlayback(it) } },
                                 onStop = { vm.stopRecording(job.id) },
                                 onCancel = { confirmCancel.value = job },
                                 onRetry = { vm.retry(job.id) },
@@ -214,7 +204,7 @@ private fun FolderRow(folder: Folder, jobs: List<MediaJob>, onOpen: () -> Unit) 
 
 /** Small breathing red dot: something is being recorded now. */
 @Composable
-internal fun BreathingDot(size: androidx.compose.ui.unit.Dp = 9.dp) {
+fun BreathingDot(size: androidx.compose.ui.unit.Dp = 9.dp) {
     val alpha by rememberInfiniteTransition(label = "rec").animateFloat(
         0.3f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha",
     )

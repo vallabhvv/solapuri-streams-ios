@@ -1,9 +1,5 @@
 package top.iptv18.streams.mobile.ui
 
-import android.content.res.Configuration
-import android.text.format.DateFormat
-import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,8 +31,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,11 +44,9 @@ import top.iptv18.streams.core.designsystem.AuroraBackground
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
 import top.iptv18.streams.core.model.Channel
 import top.iptv18.streams.core.model.Programme
-import top.iptv18.streams.core.player.Playback
 import top.iptv18.streams.feature.catalog.CatchUpState
 import top.iptv18.streams.feature.catalog.CatchUpViewModel
-import top.iptv18.streams.feature.catalog.graphViewModel
-import java.util.Date
+import top.iptv18.streams.feature.catalog.sharedViewModel
 
 /**
  * Catch-up: only channels whose provider keeps an archive; for the chosen channel, every past programme of its
@@ -62,12 +54,12 @@ import java.util.Date
  */
 @Composable
 fun CatchUpScreen(onBack: () -> Unit) {
-    val vm = graphViewModel { CatchUpViewModel(it) }
+    val vm = sharedViewModel { CatchUpViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val wide = LocalConfiguration.current.let { it.screenWidthDp >= 600 || it.orientation == Configuration.ORIENTATION_LANDSCAPE }
-    BackHandler(enabled = !wide && state.selected != null) { vm.back() }
-    val play: (Channel, Programme) -> Unit = { c, p -> Playback.start(context, vm.playRequest(c, p)) }
+    val start = top.iptv18.streams.feature.catalog.LocalPlay.current
+    val wide = screenInfo().let { it.widthDp >= 600 || it.landscape }
+    PlatformBackHandler(enabled = !wide && state.selected != null) { vm.back() }
+    val play: (Channel, Programme) -> Unit = { c, p -> start(vm.playRequest(c, p)) }
     val media = mediaViewModel()
     val jobs by media.jobs.collectAsStateWithLifecycle()
     val withPermissions = rememberSavePermissions()
@@ -153,8 +145,8 @@ private fun ProgrammePane(
     onDownload: (Channel, Programme) -> Unit = { _, _ -> },
 ) {
     val extras = StreamsThemeExtras.current
-    val context = LocalContext.current
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
+    val start = top.iptv18.streams.feature.catalog.LocalPlay.current
+    val timeFormat = rememberTimeFormat()
     val channel = state.selected
     Box(modifier) {
         when {
@@ -187,7 +179,7 @@ private fun ProgrammePane(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.width(86.dp)) {
-                                    Text(timeFormat.format(Date(p.startMs)), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(timeFormat.format(p.startMs), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                                     Text("${(p.durationMs / 60_000)} min", style = MaterialTheme.typography.labelSmall, color = extras.textSecondary)
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -208,7 +200,7 @@ private fun ProgrammePane(
 }
 
 private fun dayLabel(ms: Long): String = when {
-    DateUtils.isToday(ms) -> "Today"
-    DateUtils.isToday(ms + 86_400_000L) -> "Yesterday"
-    else -> DateFormat.format("EEEE, d MMM", ms).toString()
+    isToday(ms) -> "Today"
+    isToday(ms + 86_400_000L) -> "Yesterday"
+    else -> formatLocalDate(ms, "EEEE, d MMM")
 }
