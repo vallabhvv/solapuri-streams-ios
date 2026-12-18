@@ -16,11 +16,11 @@ val LocalSelectionWhite = staticCompositionLocalOf { false }
 
 /**
  * Applies Settings › Appearance (font size, background and accent colours, selection colour) to [content], which
- * receives the brand tokens with the user's colours and the font scale. Needs [LocalAppGraph].
+ * receives the brand tokens with the user's colours and the font scale. Needs [LocalStreamsGraph].
  */
 @Composable
 fun UserTheme(base: BrandTokens, content: @Composable (tokens: BrandTokens, fontScale: Float) -> Unit) {
-    val options by LocalAppGraph.current.options.options.collectAsStateWithLifecycle()
+    val options by LocalStreamsGraph.current.options.options.collectAsStateWithLifecycle()
     val accent = options.accent
     val background = options.background
     val tokens = remember(base, accent, background) {

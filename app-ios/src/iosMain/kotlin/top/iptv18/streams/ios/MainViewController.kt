@@ -1,5 +1,6 @@
 package top.iptv18.streams.ios
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -24,6 +25,8 @@ import top.iptv18.streams.core.data.IosAppGraph
 import top.iptv18.streams.core.data.userMessage
 import top.iptv18.streams.core.designsystem.AuroraBackground
 import top.iptv18.streams.core.designsystem.StreamsTheme
+import top.iptv18.streams.core.designsystem.StreamsThemeExtras
+import top.iptv18.streams.feature.catalog.UserTheme
 import top.iptv18.streams.core.model.CategoryIds
 import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.PlaybackRequest
@@ -59,8 +62,10 @@ private fun launchArgument(name: String): String? {
 private fun App(engine: VideoEngine) {
     val graph = remember { IosAppGraph(userAgent()).also { it.onAppStart() } }
     var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
-    StreamsTheme(Brand.tokens) {
-        CompositionLocalProvider(LocalStreamsGraph provides graph, LocalPlay provides { playing = it }) {
+    // Same order as Android's MainActivity: graph first, then the user's colours and font size, then the theme.
+    CompositionLocalProvider(LocalStreamsGraph provides graph, LocalPlay provides { playing = it }) {
+        UserTheme(Brand.tokens) { tokens, fontScale ->
+        StreamsTheme(tokens = tokens, fontScale = fontScale) {
             var intro by remember { mutableStateOf(true) }
             val root = sharedViewModel { RootViewModel(it) }
             val state by root.state.collectAsStateWithLifecycle()
@@ -81,8 +86,8 @@ private fun App(engine: VideoEngine) {
                 }.onFailure { NSLog("Demo failed: %@", it.userMessage()) }
             }
 
-            // Stacked like MobileRoot: the start animation covers the screen underneath.
-            Box(Modifier.fillMaxSize()) {
+            // Like MobileRoot: theme background behind every screen; the start animation covers the screen underneath.
+            Box(Modifier.fillMaxSize().background(StreamsThemeExtras.current.surfaces.background)) {
                 val request = playing
                 when {
                     request != null -> IosPlayerScreen(graph, engine, request, onClose = { playing = null })
@@ -103,6 +108,7 @@ private fun App(engine: VideoEngine) {
                     )
                 }
             }
+        }
         }
     }
 }
