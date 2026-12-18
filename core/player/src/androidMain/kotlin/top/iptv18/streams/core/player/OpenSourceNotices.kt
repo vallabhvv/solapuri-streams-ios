@@ -2,15 +2,6 @@ package top.iptv18.streams.core.player
 
 import android.content.Context
 
-/** One third-party component shown under Settings → Open-source licences. */
-data class OpenSourceNotice(
-    val name: String,
-    val licence: String,
-    /** Licence text bundled in the app (assets path), if any. */
-    val textAsset: String?,
-    val note: String? = null,
-)
-
 /**
  * Third-party components and their licences. FFmpeg (LGPL-2.1+) requires its licence notice in the app and its
  * source on request; Apache-2.0 components require the licence text.

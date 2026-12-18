@@ -23,6 +23,27 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import platform.Foundation.NSDate
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.launch
+import platform.Foundation.NSString
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.stringWithContentsOfFile
+import platform.Foundation.writeToFile
+import platform.UIKit.UIApplication
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIViewController
+import platform.UniformTypeIdentifiers.UTTypeItem
+import platform.darwin.NSObject
+import top.iptv18.streams.core.data.IosPickedFile
+import top.iptv18.streams.core.data.PickedFile
+import top.iptv18.streams.core.data.update.AppRelease
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSDateFormatterShortStyle
@@ -33,8 +54,9 @@ import platform.Foundation.dateWithTimeIntervalSince1970
 /** The message on screen now (shown by [ToastHost] at the iOS app's root). */
 private val toastMessage = MutableStateFlow<String?>(null)
 
+// shortcut: one display time (2.5 s) for short and long messages on iOS; add a duration if owners ask.
 @Composable
-actual fun rememberToast(): (String) -> Unit = { toastMessage.value = it }
+actual fun rememberToast(long: Boolean): (String) -> Unit = { toastMessage.value = it }
 
 /** Android-style toast for iOS: a short message at the bottom, gone after 2.5 s. */
 @Composable
@@ -88,30 +110,91 @@ actual fun rememberOpenUrl(): (String) -> Unit = { url ->
     platform.Foundation.NSURL.URLWithString(url)?.let { platform.UIKit.UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any>(), null) }
 }
 
+/** Shows a Files picker over the app's top screen. */
+private fun present(controller: UIViewController) {
+    var top = UIApplication.sharedApplication.keyWindow?.rootViewController
+    while (top?.presentedViewController != null) top = top.presentedViewController
+    top?.presentViewController(controller, animated = true, completion = null)
+}
+
+/** Delegate kept alive by the composable that uses it; [onPicked] gets the first chosen file. */
+private class PickerDelegate : NSObject(), UIDocumentPickerDelegateProtocol {
+    var onPicked: (NSURL) -> Unit = {}
+
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+        (didPickDocumentsAtURLs.firstOrNull() as? NSURL)?.let(onPicked)
+    }
+}
+
 /**
  * The Files app picker. It hands over the app's own copy of the file (asCopy), so no security-scoped access is
  * needed; the copy's path goes to the playlist store, which copies it into Application Support.
  */
 @Composable
-actual fun rememberFilePicker(onPicked: (top.iptv18.streams.core.data.PickedFile, String?) -> Unit): () -> Unit {
-    val delegate = remember { FilePickerDelegate() }
-    delegate.onPicked = onPicked
+actual fun rememberFilePicker(onPicked: (PickedFile, String?) -> Unit): () -> Unit {
+    val delegate = remember { PickerDelegate() }
+    delegate.onPicked = { url -> url.path?.let { onPicked(IosPickedFile(it), url.lastPathComponent) } }
     return {
-        val picker = platform.UIKit.UIDocumentPickerViewController(
-            forOpeningContentTypes = listOf(platform.UniformTypeIdentifiers.UTTypeItem),
-            asCopy = true,
-        )
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
         picker.delegate = delegate
-        platform.UIKit.UIApplication.sharedApplication.keyWindow?.rootViewController?.presentViewController(picker, animated = true, completion = null)
+        present(picker)
     }
 }
 
-private class FilePickerDelegate : platform.darwin.NSObject(), platform.UIKit.UIDocumentPickerDelegateProtocol {
-    var onPicked: (top.iptv18.streams.core.data.PickedFile, String?) -> Unit = { _, _ -> }
+actual fun fileStamp(epochMs: Long): String = NSDateFormatter().apply {
+    locale = NSLocale(localeIdentifier = "en_US_POSIX")
+    dateFormat = "yyyyMMdd-HHmm"
+}.stringFromDate(nsDate(epochMs))
 
-    override fun documentPicker(controller: platform.UIKit.UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
-        val url = didPickDocumentsAtURLs.firstOrNull() as? platform.Foundation.NSURL ?: return
-        val path = url.path ?: return
-        onPicked(top.iptv18.streams.core.data.IosPickedFile(path), url.lastPathComponent)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+@Composable
+actual fun rememberSaveTextFile(mimeType: String, produce: suspend () -> String, onDone: (Throwable?) -> Unit): (fileName: String) -> Unit {
+    val scope = rememberCoroutineScope()
+    val delegate = remember { PickerDelegate() }
+    val latestProduce by rememberUpdatedState(produce)
+    val latestDone by rememberUpdatedState(onDone)
+    delegate.onPicked = { latestDone(null) }
+    return { name ->
+        scope.launch {
+            try {
+                // Written to a temporary file first; Files then copies it where the user chooses.
+                val path = NSTemporaryDirectory() + name
+                val saved = NSString.create(string = latestProduce()).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+                if (!saved) error("Cannot write file")
+                val picker = UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(path)), asCopy = true)
+                picker.delegate = delegate
+                present(picker)
+            } catch (e: Exception) {
+                latestDone(e)
+            }
+        }
     }
 }
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun rememberOpenTextFile(onText: suspend (String) -> Unit, onError: (Throwable) -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val delegate = remember { PickerDelegate() }
+    val latestText by rememberUpdatedState(onText)
+    val latestError by rememberUpdatedState(onError)
+    delegate.onPicked = { url ->
+        scope.launch {
+            try {
+                val text = url.path?.let { NSString.stringWithContentsOfFile(it, NSUTF8StringEncoding, null) } ?: error("Cannot read file")
+                latestText(text)
+            } catch (e: Exception) {
+                latestError(e)
+            }
+        }
+    }
+    return {
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
+        picker.delegate = delegate
+        present(picker)
+    }
+}
+
+/** iOS apps are updated by the App Store: Settings shows no update entry here (AppUpdates.enabled is false). */
+@Composable
+actual fun rememberInstallUpdate(): (AppRelease) -> Unit = {}

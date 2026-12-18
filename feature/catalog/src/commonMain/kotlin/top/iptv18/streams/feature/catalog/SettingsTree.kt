@@ -8,7 +8,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import top.iptv18.streams.core.data.AppGraph
+import top.iptv18.streams.core.data.StreamsGraph
 import top.iptv18.streams.core.data.AppOptions
 import top.iptv18.streams.core.data.BufferSize
 import top.iptv18.streams.core.data.ChannelSort
@@ -135,10 +135,10 @@ data class SettingsInputs(
 /** Collects [SettingsInputs] and returns a page builder for the current values. */
 @Composable
 fun rememberSettingsTree(version: String, website: String, host: SettingsHost): Pair<SettingsInputs, SettingsBuilder> {
-    val settings = graphViewModel { SettingsViewModel(it) }
-    val parental = graphViewModel { ParentalViewModel(it) }
-    val updates = graphViewModel(key = "update") { UpdateViewModel(it) }
-    val graph = LocalAppGraph.current
+    val settings = sharedViewModel { SettingsViewModel(it) }
+    val parental = sharedViewModel { ParentalViewModel(it) }
+    val updates = rememberAppUpdates()
+    val graph = LocalStreamsGraph.current
     val options by graph.options.options.collectAsStateWithLifecycle()
     val rows by settings.rows.collectAsStateWithLifecycle()
     val sources by settings.guideSources.collectAsStateWithLifecycle()
@@ -148,16 +148,16 @@ fun rememberSettingsTree(version: String, website: String, host: SettingsHost): 
     val lockable by parental.categories.collectAsStateWithLifecycle()
     val update by updates.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val inputs = SettingsInputs(options, rows, sources, playerMode, pinSet, unlocked, lockable, update, updates.config.enabled, version, website)
+    val inputs = SettingsInputs(options, rows, sources, playerMode, pinSet, unlocked, lockable, update, updates.enabled, version, website)
     val builder = remember(settings, parental, updates, host) { SettingsBuilder(graph, settings, parental, updates, host, scope) }
     return inputs to builder
 }
 
 class SettingsBuilder(
-    private val graph: AppGraph,
+    private val graph: StreamsGraph,
     private val settings: SettingsViewModel,
     private val parental: ParentalViewModel,
-    private val updates: UpdateViewModel,
+    private val updates: AppUpdates,
     private val host: SettingsHost,
     private val scope: CoroutineScope,
 ) {
@@ -782,7 +782,7 @@ class SettingsBuilder(
         fun formatOffset(seconds: Int): String {
             val sign = if (seconds < 0) "-" else ""
             val s = kotlin.math.abs(seconds)
-            return "%s%d:%02d:%02d".format(sign, s / 3600, (s / 60) % 60, s % 60)
+            return sign + "${s / 3600}:" + "${(s / 60) % 60}".padStart(2, '0') + ":" + "${s % 60}".padStart(2, '0')
         }
 
         /** "h:min:sec", "min:sec" or minutes; may start with "-". Null when not readable. */

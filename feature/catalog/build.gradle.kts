@@ -11,13 +11,13 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:data"))
+            api(project(":core:player"))
             implementation(project(":core:designsystem"))
             implementation(libs.kotlinx.coroutines.core)
             api(libs.androidx.lifecycle.viewmodel)
             api(libs.androidx.lifecycle.viewmodel.compose)
         }
         androidMain.dependencies {
-            api(project(":core:player"))
             api(libs.androidx.lifecycle.viewmodel.ktx)
             api(libs.androidx.lifecycle.viewmodel.compose)
             api(libs.androidx.paging.runtime)

@@ -1,30 +1,59 @@
 package top.iptv18.streams.core.data
 
-import android.view.KeyEvent
+/** Android's key codes (android.view.KeyEvent; fixed by the platform, checked by RemoteKeyCodesTest). */
+object KeyCodes {
+    const val DPAD_CENTER = 23
+    const val ENTER = 66
+    const val NUMPAD_ENTER = 160
+    const val BACK = 4
+    const val DPAD_LEFT = 21
+    const val DPAD_RIGHT = 22
+    const val DPAD_UP = 19
+    const val DPAD_DOWN = 20
+    const val CHANNEL_UP = 166
+    const val PAGE_UP = 92
+    const val CHANNEL_DOWN = 167
+    const val PAGE_DOWN = 93
+    const val MENU = 82
+    const val MEDIA_PLAY_PAUSE = 85
+    const val MEDIA_PLAY = 126
+    const val MEDIA_PAUSE = 127
+    const val MEDIA_STOP = 86
+    const val MEDIA_REWIND = 89
+    const val MEDIA_FAST_FORWARD = 90
+    const val MEDIA_RECORD = 130
+    const val DEL = 67
+    const val INFO = 165
+    const val GUIDE = 172
+    const val PROG_RED = 183
+    const val PROG_GREEN = 184
+    const val PROG_YELLOW = 185
+    const val PROG_BLUE = 186
+}
 
 /** Remote control keys that Settings › Remote control can map to actions. */
 enum class RemoteKey(val label: String, vararg val codes: Int) {
-    OK("OK", KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER),
-    BACK("Back", KeyEvent.KEYCODE_BACK),
-    LEFT("Left", KeyEvent.KEYCODE_DPAD_LEFT),
-    RIGHT("Right", KeyEvent.KEYCODE_DPAD_RIGHT),
-    UP("Up", KeyEvent.KEYCODE_DPAD_UP),
-    DOWN("Down", KeyEvent.KEYCODE_DPAD_DOWN),
-    CH_UP("Pg+ (Ch+)", KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP),
-    CH_DOWN("Pg− (Ch−)", KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN),
-    MENU("Menu", KeyEvent.KEYCODE_MENU),
-    PLAY_PAUSE("Play/Pause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE),
-    STOP("Stop", KeyEvent.KEYCODE_MEDIA_STOP),
-    REWIND("Rewind (RW)", KeyEvent.KEYCODE_MEDIA_REWIND),
-    FAST_FORWARD("Fast forward (FF)", KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
-    RECORD("Record", KeyEvent.KEYCODE_MEDIA_RECORD),
-    BACKSPACE("Backspace", KeyEvent.KEYCODE_DEL),
-    INFO("Info", KeyEvent.KEYCODE_INFO),
-    GUIDE("Guide", KeyEvent.KEYCODE_GUIDE),
-    RED("Red", KeyEvent.KEYCODE_PROG_RED),
-    GREEN("Green", KeyEvent.KEYCODE_PROG_GREEN),
-    YELLOW("Yellow", KeyEvent.KEYCODE_PROG_YELLOW),
-    BLUE("Blue", KeyEvent.KEYCODE_PROG_BLUE),
+    OK("OK", KeyCodes.DPAD_CENTER, KeyCodes.ENTER, KeyCodes.NUMPAD_ENTER),
+    BACK("Back", KeyCodes.BACK),
+    LEFT("Left", KeyCodes.DPAD_LEFT),
+    RIGHT("Right", KeyCodes.DPAD_RIGHT),
+    UP("Up", KeyCodes.DPAD_UP),
+    DOWN("Down", KeyCodes.DPAD_DOWN),
+    CH_UP("Pg+ (Ch+)", KeyCodes.CHANNEL_UP, KeyCodes.PAGE_UP),
+    CH_DOWN("Pg− (Ch−)", KeyCodes.CHANNEL_DOWN, KeyCodes.PAGE_DOWN),
+    MENU("Menu", KeyCodes.MENU),
+    PLAY_PAUSE("Play/Pause", KeyCodes.MEDIA_PLAY_PAUSE, KeyCodes.MEDIA_PLAY, KeyCodes.MEDIA_PAUSE),
+    STOP("Stop", KeyCodes.MEDIA_STOP),
+    REWIND("Rewind (RW)", KeyCodes.MEDIA_REWIND),
+    FAST_FORWARD("Fast forward (FF)", KeyCodes.MEDIA_FAST_FORWARD),
+    RECORD("Record", KeyCodes.MEDIA_RECORD),
+    BACKSPACE("Backspace", KeyCodes.DEL),
+    INFO("Info", KeyCodes.INFO),
+    GUIDE("Guide", KeyCodes.GUIDE),
+    RED("Red", KeyCodes.PROG_RED),
+    GREEN("Green", KeyCodes.PROG_GREEN),
+    YELLOW("Yellow", KeyCodes.PROG_YELLOW),
+    BLUE("Blue", KeyCodes.PROG_BLUE),
     ;
 
     val navigation: Boolean get() = this == OK || this == BACK || this == LEFT || this == RIGHT || this == UP || this == DOWN
@@ -139,77 +168,3 @@ object RemoteMap {
         (o.raw[GUIDE_PREFIX + name(key, long)] as? String)?.let { v -> GuideKeyAction.entries.firstOrNull { it.name == v } } ?: guideDefault(key, long)
 }
 
-/**
- * Held OK on remotes that send no repeats while a key is held: once OK has been down for the long-press time
- * without a repeat or a release, one repeat is sent through [dispatch] (the activity's own key handling), so every
- * screen sees a held OK exactly as from other remotes. A real repeat or the release cancels it.
- */
-class HeldOkRepeat(private val dispatch: (KeyEvent) -> Boolean) {
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
-    private var pending: Runnable? = null
-
-    /** Call first in the activity's dispatchKeyEvent, for every key event. */
-    fun onKey(event: KeyEvent) {
-        if (RemoteKey.of(event.keyCode) != RemoteKey.OK) return
-        cancel()
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            val repeat = Runnable {
-                pending = null
-                dispatch(KeyEvent.changeTimeRepeat(event, android.os.SystemClock.uptimeMillis(), 1, event.flags or KeyEvent.FLAG_LONG_PRESS))
-            }
-            pending = repeat
-            main.postDelayed(repeat, android.view.ViewConfiguration.getLongPressTimeout().toLong())
-        }
-    }
-
-    fun cancel() {
-        pending?.let(main::removeCallbacks)
-        pending = null
-    }
-}
-
-/**
- * Short and long presses of one key: a key with a long-press action waits for the release (short) or the first
- * repeat (long); other keys act at once (and again while held, for zapping and seeking).
- */
-class RemotePress {
-    private var pending = -1
-    private var longDone = false
-    private var handled = -1
-
-    /** [run] performs the short (false) or long (true) action and returns whether it did something. */
-    fun handle(event: KeyEvent, hasLong: Boolean, run: (Boolean) -> Boolean): Boolean {
-        val code = event.keyCode
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (hasLong) {
-                if (event.repeatCount == 0) {
-                    pending = code
-                    longDone = false
-                    return true
-                }
-                if (pending == code) {
-                    if (!longDone) {
-                        longDone = true
-                        run(true)
-                    }
-                    return true
-                }
-            }
-            val did = run(false)
-            if (did) handled = code
-            return did
-        }
-        if (event.action == KeyEvent.ACTION_UP) {
-            if (pending == code) {
-                pending = -1
-                if (!longDone) run(false)
-                return true
-            }
-            if (handled == code) {
-                handled = -1
-                return true
-            }
-        }
-        return false
-    }
-}

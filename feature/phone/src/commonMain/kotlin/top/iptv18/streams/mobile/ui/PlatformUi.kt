@@ -8,9 +8,9 @@ import top.iptv18.streams.core.data.PickedFile
 import top.iptv18.streams.feature.catalog.MediaViewModel
 import top.iptv18.streams.feature.catalog.sharedViewModel
 
-/** A short on-screen message (Android: Toast). */
+/** An on-screen message (Android: Toast, LENGTH_LONG when [long]). */
 @Composable
-expect fun rememberToast(): (String) -> Unit
+expect fun rememberToast(long: Boolean = false): (String) -> Unit
 
 /** Times as the device shows them (Android: the system 12/24-hour setting). */
 fun interface TimeText {
@@ -56,3 +56,21 @@ expect fun rememberOpenUrl(): (String) -> Unit
 /** Lets the user pick a playlist file; [onPicked] gets it and its display name. Returns "open the picker". */
 @Composable
 expect fun rememberFilePicker(onPicked: (PickedFile, String?) -> Unit): () -> Unit
+
+/** "20261218-1930": the local time for file names, always with Latin digits. */
+expect fun fileStamp(epochMs: Long): String
+
+/**
+ * Lets the user choose where to save a text file (Android: the system "save as" screen; iOS: Files), writes [produce]'s
+ * text there and reports the result to [onDone] (null when saved). Returns "ask, suggesting this file name".
+ */
+@Composable
+expect fun rememberSaveTextFile(mimeType: String, produce: suspend () -> String, onDone: (Throwable?) -> Unit): (fileName: String) -> Unit
+
+/** Lets the user pick a text file and passes its text to [onText]; errors go to [onError]. Returns "open the picker". */
+@Composable
+expect fun rememberOpenTextFile(onText: suspend (String) -> Unit, onError: (Throwable) -> Unit): () -> Unit
+
+/** Downloads and installs an app update (Android direct builds; iOS apps are updated by the App Store). */
+@Composable
+expect fun rememberInstallUpdate(): (top.iptv18.streams.core.data.update.AppRelease) -> Unit

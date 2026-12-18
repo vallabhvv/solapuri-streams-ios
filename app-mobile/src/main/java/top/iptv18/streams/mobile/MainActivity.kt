@@ -29,7 +29,12 @@ class MainActivity : ComponentActivity() {
             handleOpen(intent)
         }
         setContent {
-            CompositionLocalProvider(LocalAppGraph provides graph, LocalStreamsGraph provides graph, LocalPlay provides { Playback.start(this, it) }) {
+            CompositionLocalProvider(
+                LocalAppGraph provides graph,
+                LocalStreamsGraph provides graph,
+                LocalPlay provides { Playback.start(this, it) },
+                top.iptv18.streams.feature.catalog.LocalAppVersion provides top.iptv18.streams.feature.catalog.AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong()),
+            ) {
                 top.iptv18.streams.feature.catalog.UserTheme(Brand.tokens) { tokens, fontScale ->
                     StreamsTheme(tokens = tokens, fontScale = fontScale) {
                         MobileRoot()

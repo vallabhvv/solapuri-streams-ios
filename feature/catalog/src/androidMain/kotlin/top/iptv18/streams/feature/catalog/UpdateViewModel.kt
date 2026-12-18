@@ -11,10 +11,11 @@ import top.iptv18.streams.core.data.update.UpdateConfig
 import top.iptv18.streams.core.data.update.UpdateState
 
 /** Settings "About / Check for updates" and the home-screen update bubble (phone and TV). */
-class UpdateViewModel(private val graph: AppGraph) : ViewModel() {
+class UpdateViewModel(private val graph: AppGraph) : ViewModel(), AppUpdates {
     private val updater = graph.updater
-    val state: StateFlow<UpdateState> = updater.state
+    override val state: StateFlow<UpdateState> = updater.state
     val config: UpdateConfig = updater.config
+    override val enabled: Boolean get() = config.enabled
 
     private val _bubbleDismissed = MutableStateFlow(false)
 
@@ -22,7 +23,7 @@ class UpdateViewModel(private val graph: AppGraph) : ViewModel() {
     val bubbleDismissed: StateFlow<Boolean> = _bubbleDismissed.asStateFlow()
 
     fun checkIfDue() = updater.checkIfDue()
-    fun checkNow() = updater.checkNow()
+    override fun checkNow() = updater.checkNow()
     fun dismissBubble() {
         _bubbleDismissed.value = true
     }

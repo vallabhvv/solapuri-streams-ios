@@ -22,3 +22,8 @@ inline fun <reified VM : ViewModel> sharedViewModel(key: String? = null, crossin
 /** A TV (Android TV, Fire TV; DeviceKind on Android). Never on iPhone/iPad. */
 @Composable
 expect fun isTvDevice(): Boolean
+
+/** The app's version (Android: BuildConfig of the app module; iOS: the bundle's version). */
+data class AppVersion(val name: String, val code: Long)
+
+val LocalAppVersion = staticCompositionLocalOf { AppVersion("", 0) }

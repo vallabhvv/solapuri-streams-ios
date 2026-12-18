@@ -1,9 +1,5 @@
 package top.iptv18.streams.mobile.ui
 
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,19 +44,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.iptv18.streams.brand.Brand
 import top.iptv18.streams.core.data.update.AppRelease
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
-import top.iptv18.streams.core.player.OpenSourceNotices
 import top.iptv18.streams.feature.catalog.ParentalViewModel
 import top.iptv18.streams.feature.catalog.PinDialog
 import top.iptv18.streams.feature.catalog.PinSetupDialog
@@ -80,13 +75,8 @@ import top.iptv18.streams.feature.catalog.SettingsBuilder
 import top.iptv18.streams.feature.catalog.SettingsHost
 import top.iptv18.streams.feature.catalog.SettingsPage
 import top.iptv18.streams.feature.catalog.SettingsViewModel
-import top.iptv18.streams.feature.catalog.UpdateViewModel
-import top.iptv18.streams.feature.catalog.graphViewModel
+import top.iptv18.streams.feature.catalog.sharedViewModel
 import top.iptv18.streams.feature.catalog.rememberSettingsTree
-import top.iptv18.streams.mobile.BuildConfig
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Phone Settings, the same tree as on TV (analysis/tv-interface-spec.md › Settings). Portrait: the section list,
@@ -95,11 +85,15 @@ import java.util.Locale
  */
 @Composable
 fun SettingsScreen(onAddPlaylist: () -> Unit, @Suppress("UNUSED_PARAMETER") onOpenParental: () -> Unit) {
-    val vm = graphViewModel { SettingsViewModel(it) }
-    val parental = graphViewModel { ParentalViewModel(it) }
-    val updateVm = graphViewModel(key = "update") { UpdateViewModel(it) }
+    val vm = sharedViewModel { SettingsViewModel(it) }
+    val parental = sharedViewModel { ParentalViewModel(it) }
+    val installUpdate = rememberInstallUpdate()
+    val version = top.iptv18.streams.feature.catalog.LocalAppVersion.current
+    val toast = rememberToast(long = true)
+    val openUrl = rememberOpenUrl()
+    val licenceTextOf = top.iptv18.streams.core.player.rememberLicenceText()
     val message by vm.message.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val imageContext = coil3.compose.LocalPlatformContext.current
     val scope = rememberCoroutineScope()
 
     var pinMode by remember { mutableStateOf<PinSetupMode?>(null) }
@@ -112,36 +106,16 @@ fun SettingsScreen(onAddPlaylist: () -> Unit, @Suppress("UNUSED_PARAMETER") onOp
 
     LaunchedEffect(message) {
         message?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            toast(it)
             vm.clearMessage()
         }
     }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = vm.exportBackup(includeLogins, "${Brand.DISPLAY_NAME} ${BuildConfig.VERSION_NAME}")
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("Cannot write file")
-                }
-                vm.report(if (includeLogins) "Backup saved (includes logins: keep the file private)." else "Backup saved.")
-            } catch (e: Exception) {
-                vm.reportError(e)
-            }
-        }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("Cannot read file")
-                }
-                vm.restoreBackup(text)
-            } catch (e: Exception) {
-                vm.reportError(e)
-            }
-        }
-    }
-
+    val exportLauncher = rememberSaveTextFile(
+        "application/json",
+        produce = { vm.exportBackup(includeLogins, "${Brand.DISPLAY_NAME} ${version.name}") },
+        onDone = { e -> if (e == null) vm.report(if (includeLogins) "Backup saved (includes logins: keep the file private)." else "Backup saved.") else vm.reportError(e) },
+    )
+    val importLauncher = rememberOpenTextFile(onText = { vm.restoreBackup(it) }, onError = { vm.reportError(it) })
     val host = remember(onAddPlaylist) {
         object : SettingsHost {
             override fun addPlaylist() = onAddPlaylist()
@@ -149,26 +123,26 @@ fun SettingsScreen(onAddPlaylist: () -> Unit, @Suppress("UNUSED_PARAMETER") onOp
             override fun pinSetup(mode: PinSetupMode) { pinMode = mode }
             override fun unlockPin() { askUnlock = true }
             override fun licences() { showLicences = true }
-            override fun openWebsite(url: String) = top.iptv18.streams.feature.catalog.openWebsite(context, url)
-            override fun installUpdate(release: AppRelease) = updateVm.update(context, release)
+            override fun openWebsite(url: String) = openUrl(url)
+            override fun installUpdate(release: AppRelease) = installUpdate(release)
             override val backup: () -> Unit = { askBackup = true }
-            override val restore: () -> Unit = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            override val restore: () -> Unit = { importLauncher() }
             override val clearImageCache: () -> Unit = {
-                val loader = coil3.SingletonImageLoader.get(context)
+                val loader = coil3.SingletonImageLoader.get(imageContext)
                 loader.memoryCache?.clear()
                 scope.launch(Dispatchers.IO) { loader.diskCache?.clear() }
                 vm.report("Logos cache cleared")
             }
         }
     }
-    val (inputs, builder) = rememberSettingsTree("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Brand.WEBSITE, host)
+    val (inputs, builder) = rememberSettingsTree("${version.name} (${version.code})", Brand.WEBSITE, host)
     val locked = inputs.options.requirePinForSettings && inputs.pinSet && !inputs.unlocked
 
     var stack by rememberSaveable { mutableStateOf(listOf(SettingsBuilder.ROOT)) }
     var choice by remember { mutableStateOf<SetChoice?>(null) }
     var editing by remember { mutableStateOf<SetText?>(null) }
     var confirming by remember { mutableStateOf<SetAction?>(null) }
-    BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+    PlatformBackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
     val open: (String) -> Unit = { id -> stack = stack + id }
 
     if (locked) {
@@ -275,7 +249,7 @@ fun SettingsScreen(onAddPlaylist: () -> Unit, @Suppress("UNUSED_PARAMETER") onOp
             confirmButton = {
                 TextButton(onClick = {
                     askBackup = false
-                    exportLauncher.launch("${Brand.ID}-backup-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())}.json")
+                    exportLauncher("${Brand.ID}-backup-${fileStamp(top.iptv18.streams.core.data.nowMs())}.json")
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { askBackup = false }) { Text("Cancel") } },
@@ -290,11 +264,11 @@ fun SettingsScreen(onAddPlaylist: () -> Unit, @Suppress("UNUSED_PARAMETER") onOp
             title = { Text("Open-source licences") },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(OpenSourceNotices.all) { n ->
+                    items(top.iptv18.streams.core.player.openSourceNotices()) { n ->
                         Column {
                             Text(n.name, style = MaterialTheme.typography.titleSmall)
                             Text(n.licence, style = MaterialTheme.typography.bodySmall)
-                            n.textAsset?.let { asset -> TextButton(onClick = { licenceText = OpenSourceNotices.readText(context, asset) }) { Text("View licence") } }
+                            n.textAsset?.let { asset -> TextButton(onClick = { licenceText = licenceTextOf(asset) }) { Text("View licence") } }
                         }
                     }
                 }

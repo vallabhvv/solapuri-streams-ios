@@ -33,7 +33,9 @@ import top.iptv18.streams.core.model.PlaybackRequest
 import top.iptv18.streams.core.model.SyncState
 import top.iptv18.streams.core.player.IosPlayerScreen
 import top.iptv18.streams.core.player.VideoEngine
+import top.iptv18.streams.feature.catalog.AppVersion
 import top.iptv18.streams.feature.catalog.BrandIntro
+import top.iptv18.streams.feature.catalog.LocalAppVersion
 import top.iptv18.streams.feature.catalog.LocalPlay
 import top.iptv18.streams.feature.catalog.LocalStreamsGraph
 import top.iptv18.streams.feature.catalog.RootState
@@ -52,6 +54,14 @@ private fun userAgent(): String {
     return "${Brand.DISPLAY_NAME.replace(" ", "")}/$version (iOS; mobile)"
 }
 
+/** CFBundleShortVersionString and CFBundleVersion (iosApp/project.yml). */
+private fun appVersion(): AppVersion {
+    val info = NSBundle.mainBundle
+    val name = info.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "0"
+    val code = (info.objectForInfoDictionaryKey("CFBundleVersion") as? String)?.toLongOrNull() ?: 0
+    return AppVersion(name, code)
+}
+
 /** The value after [name] in the launch arguments (CI: `-demoXtream http://127.0.0.1:8085`). */
 private fun launchArgument(name: String): String? {
     val args = NSProcessInfo.processInfo.arguments.map { it.toString() }
@@ -63,7 +73,7 @@ private fun App(engine: VideoEngine) {
     val graph = remember { IosAppGraph(userAgent()).also { it.onAppStart() } }
     var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
     // Same order as Android's MainActivity: graph first, then the user's colours and font size, then the theme.
-    CompositionLocalProvider(LocalStreamsGraph provides graph, LocalPlay provides { playing = it }) {
+    CompositionLocalProvider(LocalStreamsGraph provides graph, LocalPlay provides { playing = it }, LocalAppVersion provides appVersion()) {
         UserTheme(Brand.tokens) { tokens, fontScale ->
         StreamsTheme(tokens = tokens, fontScale = fontScale) {
             var intro by remember { mutableStateOf(true) }
