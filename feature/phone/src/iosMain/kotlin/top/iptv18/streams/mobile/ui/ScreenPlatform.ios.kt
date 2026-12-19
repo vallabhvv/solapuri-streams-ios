@@ -18,3 +18,5 @@ actual fun screenInfo(): ScreenInfo {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+// shortcut: square video corners on iOS; Compose's clip hides the VLC view inside it (CI run 50446336806).
+actual fun androidx.compose.ui.Modifier.videoClip(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier = this

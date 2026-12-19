@@ -167,7 +167,7 @@ private fun SlotView(
     val shape = MaterialTheme.shapes.small
     Box(
         modifier
-            .clip(shape)
+            .videoClip(shape)
             .background(Color.Black)
             .border(
                 width = if (hasAudio && channel != null) 2.dp else 1.dp,

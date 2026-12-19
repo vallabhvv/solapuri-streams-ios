@@ -1,4 +1,5 @@
 package top.iptv18.streams.mobile.ui
+import androidx.compose.ui.draw.clip
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -12,3 +13,4 @@ actual fun screenInfo(): ScreenInfo = LocalConfiguration.current.let {
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+actual fun androidx.compose.ui.Modifier.videoClip(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier = clip(shape)

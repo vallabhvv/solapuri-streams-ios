@@ -268,7 +268,7 @@ private fun PreviewPane(
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .onGloballyPositioned { onBounds(it.boundsInWindow()) }
-            .clip(shape)
+            .videoClip(shape)
             .background(Color.Black)
             .border(1.dp, extras.divider, shape)
             .clickable(enabled = state.channel != null && state.error == null, onClickLabel = "Full screen", onClick = onFullScreen),

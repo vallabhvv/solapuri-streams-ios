@@ -616,7 +616,7 @@ private fun GuideInfo(
 private fun GuidePreviewBox(liveVm: LiveViewModel, state: LivePreviewState, onRetry: () -> Unit, modifier: Modifier) {
     val extras = StreamsThemeExtras.current
     val shape = RoundedCornerShape(StreamsDimens.RadiusCard)
-    Box(modifier.clip(shape).background(Color.Black).border(1.dp, extras.divider, shape)) {
+    Box(modifier.videoClip(shape).background(Color.Black).border(1.dp, extras.divider, shape)) {
         if (state.channel != null && !state.elsewhere) LivePreviewVideo(liveVm, Modifier.fillMaxSize())
         AnimatedContent(
             targetState = when {
