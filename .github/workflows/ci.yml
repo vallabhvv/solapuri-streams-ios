@@ -130,3 +130,30 @@ jobs:
           path: |
             screenshots/
             SolapuriStreams-simulator.app.zip
+      # [ipa] in the commit message: an unsigned iPhone/iPad app (Release) for sideloading (Sideloadly / AltStore sign
+      # it with the user's own Apple ID). No Apple Developer account, so it cannot be signed here.
+      - name: Kotlin framework (device, release)
+        if: contains(github.event.head_commit.message, '[ipa]')
+        run: ./gradlew --console=plain :app-ios:linkReleaseFrameworkIosArm64
+      - name: Unsigned IPA
+        if: contains(github.event.head_commit.message, '[ipa]')
+        working-directory: iosApp
+        run: |
+          set -euo pipefail
+          xcodebuild -project iosApp.xcodeproj -target iosApp -configuration Release -sdk iphoneos ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP=build/Release-iphoneos/SolapuriStreams.app
+          file "$APP/SolapuriStreams" "$APP/Frameworks/MobileVLCKit.framework/MobileVLCKit"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Info.plist")
+          rm -rf /tmp/ipa && mkdir -p /tmp/ipa/Payload && cp -R "$APP" /tmp/ipa/Payload/
+          (cd /tmp/ipa && zip -qry "$GITHUB_WORKSPACE/SolapuriStreams-iOS-$VERSION.ipa" Payload)
+          cp Vendor/MobileVLCKit-COPYING.txt "$GITHUB_WORKSPACE/" || true
+          ls -l "$GITHUB_WORKSPACE"/*.ipa
+          shasum -a 256 "$GITHUB_WORKSPACE"/*.ipa
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[ipa]')
+        with:
+          name: ios-ipa
+          path: |
+            SolapuriStreams-iOS-*.ipa
+            MobileVLCKit-COPYING.txt
