@@ -66,6 +66,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: solapuristreams.iptv18.top
         PRODUCT_NAME: SolapuriStreams
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon # iosApp/Assets.xcassets: the Android launcher logo on its dark background
         CODE_SIGNING_ALLOWED: "NO"
         # Simulator: Xcode's local ad-hoc signature (no Apple account) so the app gets its Keychain (unsigned apps get none).
         "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "YES"
