@@ -14,7 +14,8 @@ class PinHasherTest {
         assertTrue(PinHasher.verify("2468", record))
         assertFalse(PinHasher.verify("2469", record))
         assertFalse(PinHasher.verify("", record))
-        assertFalse(record.contains("2468"))
+        // No field is the PIN itself (a substring check fails now and then: random hex can contain "2468").
+        assertTrue(record.split(':').none { it == "2468" })
     }
 
     @Test
