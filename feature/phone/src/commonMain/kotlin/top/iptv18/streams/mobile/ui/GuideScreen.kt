@@ -1,8 +1,5 @@
 package top.iptv18.streams.mobile.ui
 
-import android.text.format.DateFormat
-import androidx.activity.compose.BackHandler
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,20 +70,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import top.iptv18.streams.core.designsystem.LiveBadge
 import top.iptv18.streams.core.designsystem.StreamsDimens
@@ -98,7 +88,6 @@ import top.iptv18.streams.core.model.Channel
 import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.EpgState
 import top.iptv18.streams.core.model.Programme
-import top.iptv18.streams.core.player.Playback
 import top.iptv18.streams.feature.catalog.GuideAction
 import top.iptv18.streams.feature.catalog.GuideCell
 import top.iptv18.streams.feature.catalog.GuideGrid
@@ -108,32 +97,33 @@ import top.iptv18.streams.feature.catalog.LiveViewModel
 import top.iptv18.streams.feature.catalog.PinDialog
 import top.iptv18.streams.feature.catalog.PlaylistGroupsViewModel
 import top.iptv18.streams.feature.catalog.Texts
-import top.iptv18.streams.feature.catalog.graphViewModel
-import java.util.Date
+import top.iptv18.streams.feature.catalog.sharedViewModel
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
-    val vm = graphViewModel(key = "guide") { GuideViewModel(it) }
+    val vm = sharedViewModel(key = "guide") { GuideViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selectedCategory.collectAsStateWithLifecycle()
     val epg by vm.epgState.collectAsStateWithLifecycle()
     val nowKey by vm.scrollToNowRequests.collectAsStateWithLifecycle()
     val extras = StreamsThemeExtras.current
-    val context = LocalContext.current
+    val startPlayback = top.iptv18.streams.feature.catalog.LocalPlay.current
     var details by remember { mutableStateOf<Pair<Channel, Programme>?>(null) }
-    val graph = top.iptv18.streams.feature.catalog.LocalAppGraph.current
+    val graph = top.iptv18.streams.feature.catalog.LocalStreamsGraph.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val save = rememberSavePermissions()
     var askPin by remember { mutableStateOf(false) }
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
+    val timeFormat = rememberTimeFormat()
+    val toast = rememberToast()
+    val scheduleRecording = rememberScheduleRecording()
 
     // Landscape phones work like the TV guide: menu icons, a live preview with the programme's details on top and
     // the guide below; the groups slide in over the guide.
-    val guideConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val compact = guideConfig.screenHeightDp < 500 || guideConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val previewVm = if (compact) graphViewModel(key = "phone-guide-preview") { LiveViewModel(it) } else null
+    val guideConfig = screenInfo()
+    val compact = guideConfig.heightDp < 500 || guideConfig.landscape
+    val previewVm = if (compact) sharedViewModel(key = "phone-guide-preview") { LiveViewModel(it) } else null
     val allPlaylists by graph.playlists.playlists.collectAsStateWithLifecycle(emptyList())
     val activeId by vm.activePlaylistId.collectAsStateWithLifecycle()
 
@@ -173,7 +163,7 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
                     rows = state.rows,
                     windowStart = state.windowStart,
                     windowEnd = state.windowEnd,
-                    now = System.currentTimeMillis(),
+                    now = top.iptv18.streams.core.data.nowMs(),
                     dpPerMinute = 3.dp,
                     rowHeight = 64.dp,
                     channelColumnWidth = 96.dp,
@@ -181,7 +171,7 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
                     scrollToNowKey = nowKey,
                     onVisibleRows = vm::showRows,
                     channelCell = { channel ->
-                        val open = { (vm.actionFor(channel, null) as? GuideAction.Play)?.let { Playback.start(context, it.request) } }
+                        val open = { (vm.actionFor(channel, null) as? GuideAction.Play)?.let { startPlayback(it.request) } }
                         Column(
                             Modifier
                                 .fillMaxSize()
@@ -196,7 +186,7 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
                     },
                     programmeCell = { channel, cell, width -> ProgrammeCell(channel, cell, width, timeFormat) { p -> details = channel to p } },
                     timeLabel = { t ->
-                        Text(timeFormat.format(Date(t)), style = MaterialTheme.typography.labelMedium, color = extras.textSecondary, modifier = Modifier.padding(start = 4.dp))
+                        Text(timeFormat.format(t), style = MaterialTheme.typography.labelMedium, color = extras.textSecondary, modifier = Modifier.padding(start = 4.dp))
                     },
                 )
             }
@@ -211,7 +201,7 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "${channel.name} · ${timeFormat.format(Date(programme.startMs))}–${timeFormat.format(Date(programme.stopMs))}",
+                        "${channel.name} · ${timeFormat.format(programme.startMs)}–${timeFormat.format(programme.stopMs)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = extras.textSecondary,
                     )
@@ -219,18 +209,18 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
                     if (action is GuideAction.NotAvailable) Text("Catch-up is not available for this programme.", color = extras.textMuted)
                     if (action is GuideAction.Upcoming) Text("Starts later.", color = extras.textMuted)
                     val favourites by remember(channel.playlistId) { graph.catalog.favoriteIds(channel.playlistId, ContentKind.LIVE) }.collectAsStateWithLifecycle(emptySet())
-                    val nowMs = System.currentTimeMillis()
+                    val nowMs = top.iptv18.streams.core.data.nowMs()
                     if (programme.startMs > nowMs) {
                         // Not started yet: a reminder, or record it when it starts.
                         TextButton(onClick = {
                             val before = graph.options.options.value.int(top.iptv18.streams.core.data.Opt.REMIND_BEFORE)
                             scope.launch { graph.reminders.set(channel.playlistId, channel.id, channel.name, programme.title, programme.startMs, before) }
-                            android.widget.Toast.makeText(context, "Reminder set", android.widget.Toast.LENGTH_SHORT).show()
+                            toast("Reminder set")
                             details = null
                         }) { Text("Set reminder") }
-                        TextButton(onClick = {
-                            save { top.iptv18.streams.core.data.ScheduledRecording.schedule(context, channel.playlistId, channel.id, programme.title, programme.startMs, programme.stopMs, graph.options.options.value) }
-                            android.widget.Toast.makeText(context, "Recording scheduled", android.widget.Toast.LENGTH_SHORT).show()
+                        if (scheduleRecording != null) TextButton(onClick = {
+                            save { scheduleRecording(channel, programme) }
+                            toast("Recording scheduled")
                             details = null
                         }) { Text("Schedule recording") }
                     }
@@ -247,7 +237,7 @@ fun GuideScreen(onBack: () -> Unit, onOpen: (HomeDestination) -> Unit = {}) {
                             val live = action.request.kind == ContentKind.LIVE && pv.preview.value.channel?.id == channel.id
                             if (!live || !pv.handOffPreview()) pv.suspendPreview()
                         }
-                        Playback.start(context, action.request)
+                        startPlayback(action.request)
                         details = null
                     }) { Text(if (action.request.kind == ContentKind.CATCHUP) "▶  Watch from start" else "▶  Watch live") }
                 }
@@ -291,14 +281,13 @@ private fun GuideUpdateStatus(epg: EpgState) {
 private fun LandscapeGuide(
     vm: GuideViewModel,
     liveVm: LiveViewModel,
-    timeFormat: java.text.DateFormat,
+    timeFormat: TimeText,
     onOpen: (HomeDestination) -> Unit,
     onProgramme: (Channel, Programme) -> Unit,
     onUnlock: () -> Unit,
 ) {
     val extras = StreamsThemeExtras.current
-    val context = LocalContext.current
-    val view = LocalView.current
+    val playFrom = rememberPlayFrom()
     val state by vm.state.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val selected by vm.selectedCategory.collectAsStateWithLifecycle()
@@ -306,14 +295,13 @@ private fun LandscapeGuide(
     val nowKey by vm.scrollToNowRequests.collectAsStateWithLifecycle()
     val activeId by vm.activePlaylistId.collectAsStateWithLifecycle()
     val preview by liveVm.preview.collectAsStateWithLifecycle()
-    val previewPlayer by liveVm.previewPlayer.collectAsStateWithLifecycle()
-    val groupsVm = graphViewModel(key = "phone-groups-LIVE") { PlaylistGroupsViewModel(it, ContentKind.LIVE) }
+    val groupsVm = sharedViewModel(key = "phone-groups-LIVE") { PlaylistGroupsViewModel(it, ContentKind.LIVE) }
     val allGroups by groupsVm.playlists.collectAsStateWithLifecycle()
     var groupsOpen by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Pair<Channel, Programme?>?>(null) }
     // Long press on a channel: the same options as in Live TV (watch, record, reminder, My list).
     var channelMenu by remember { mutableStateOf<Channel?>(null) }
-    var previewBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    var previewBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
     // The preview holds a provider connection only while this screen is visible.
     DisposableEffect(Unit) {
@@ -323,7 +311,7 @@ private fun LandscapeGuide(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { liveVm.suspendPreview() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { liveVm.resumePreview() }
     // Back opens the groups first (like on TV); Back again, with the groups open, leaves the guide.
-    BackHandler(enabled = !groupsOpen) { groupsOpen = true }
+    PlatformBackHandler(enabled = !groupsOpen) { groupsOpen = true }
 
     // Back from the full-screen player: the channel's group opens and its row comes into view.
     val returnTarget by top.iptv18.streams.core.player.PlayerHooks.returnTo.collectAsStateWithLifecycle()
@@ -349,12 +337,12 @@ private fun LandscapeGuide(
     }
     // Turning the phone: the guide opens in the group and on the channel portrait Live TV showed, and turning back
     // gives them to Live TV (see LiveSpot).
-    val activity = androidx.activity.compose.LocalActivity.current
+    val rotating = rememberRotating()
     val spotNow by androidx.compose.runtime.rememberUpdatedState(
         activeId?.let { pid -> top.iptv18.streams.feature.catalog.LiveSpot.Spot(pid, selected, preview.channel?.id, playing = preview.channel != null) },
     )
     DisposableEffect(Unit) {
-        onDispose { if (activity?.isChangingConfigurations == true) spotNow?.let(top.iptv18.streams.feature.catalog.LiveSpot::leave) }
+        onDispose { if (rotating()) spotNow?.let(top.iptv18.streams.feature.catalog.LiveSpot::leave) }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         val spot = top.iptv18.streams.feature.catalog.LiveSpot.take() ?: return@LaunchedEffect
@@ -368,7 +356,7 @@ private fun LandscapeGuide(
         // The full-screen player continues the preview's stream and grows out of the preview window.
         val request = (vm.actionFor(channel, null) as? GuideAction.Play)?.request ?: liveVm.playRequest(channel)
         if (preview.channel?.id != channel.id || !liveVm.handOffPreview()) liveVm.suspendPreview()
-        Playback.start(context, request, view, previewBounds)
+        playFrom(request, previewBounds)
     }
     val onChannel: (Channel) -> Unit = { channel ->
         picked = null
@@ -393,20 +381,19 @@ private fun LandscapeGuide(
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().height(topHeight).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
                         GuidePreviewBox(
-                            previewPlayer, preview,
+                            liveVm, preview,
                             onRetry = { preview.channel?.let(liveVm::preview) },
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .aspectRatio(16f / 9f)
                                 .onGloballyPositioned { c ->
-                                    val b = c.boundsInWindow()
-                                    previewBounds = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                                    previewBounds = c.boundsInWindow()
                                 }
                                 .clickable(enabled = preview.channel != null && preview.error == null, onClickLabel = "Full screen") { preview.channel?.let(fullScreen) },
                         )
                         Spacer(Modifier.width(14.dp))
                         GuideInfo(
-                            info = picked ?: preview.channel?.let { c -> c to preview.programmes.firstOrNull { it.isOnAt(System.currentTimeMillis()) } },
+                            info = picked ?: preview.channel?.let { c -> c to preview.programmes.firstOrNull { it.isOnAt(top.iptv18.streams.core.data.nowMs()) } },
                             where = listOfNotNull(playlistName, groupName).joinToString("  ·  "),
                             timeFormat = timeFormat,
                             onGroups = { groupsOpen = true },
@@ -422,7 +409,7 @@ private fun LandscapeGuide(
                             rows = state.rows,
                             windowStart = state.windowStart,
                             windowEnd = state.windowEnd,
-                            now = System.currentTimeMillis(),
+                            now = top.iptv18.streams.core.data.nowMs(),
                             dpPerMinute = 3.dp,
                             rowHeight = 34.dp,
                             channelColumnWidth = 156.dp,
@@ -439,7 +426,7 @@ private fun LandscapeGuide(
                                 }
                             },
                             timeLabel = { t ->
-                                Text(timeFormat.format(Date(t)), style = MaterialTheme.typography.labelSmall, color = extras.textMuted, modifier = Modifier.padding(start = 4.dp))
+                                Text(timeFormat.format(t), style = MaterialTheme.typography.labelSmall, color = extras.textMuted, modifier = Modifier.padding(start = 4.dp))
                             },
                         )
                     }
@@ -557,13 +544,13 @@ private fun CompactChannelCell(channel: Channel, playing: Boolean, onLongClick: 
 private fun GuideInfo(
     info: Pair<Channel, Programme?>?,
     where: String,
-    timeFormat: java.text.DateFormat,
+    timeFormat: TimeText,
     onGroups: () -> Unit,
     actions: @Composable () -> Unit,
     modifier: Modifier,
 ) {
     val extras = StreamsThemeExtras.current
-    val now = System.currentTimeMillis()
+    val now = top.iptv18.streams.core.data.nowMs()
     val (channel, p) = info ?: (null to null)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -603,7 +590,7 @@ private fun GuideInfo(
                 if (p != null) {
                     Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${timeFormat.format(Date(p.startMs))} – ${timeFormat.format(Date(p.stopMs))}", style = MaterialTheme.typography.labelMedium, color = extras.textSecondary)
+                        Text("${timeFormat.format(p.startMs)} – ${timeFormat.format(p.stopMs)}", style = MaterialTheme.typography.labelMedium, color = extras.textSecondary)
                         if (p.isOnAt(now)) {
                             Spacer(Modifier.width(10.dp))
                             val f = ((now - p.startMs).toFloat() / p.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -625,29 +612,12 @@ private fun GuideInfo(
 }
 
 /** Video window of the landscape guide: the previewed channel, or the idle, loading, error and "in the player" states. */
-@OptIn(UnstableApi::class)
 @Composable
-private fun GuidePreviewBox(player: Player?, state: LivePreviewState, onRetry: () -> Unit, modifier: Modifier) {
+private fun GuidePreviewBox(liveVm: LiveViewModel, state: LivePreviewState, onRetry: () -> Unit, modifier: Modifier) {
     val extras = StreamsThemeExtras.current
     val shape = RoundedCornerShape(StreamsDimens.RadiusCard)
     Box(modifier.clip(shape).background(Color.Black).border(1.dp, extras.divider, shape)) {
-        if (state.channel != null && player != null && !state.elsewhere) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                        setKeepContentOnPlayerReset(true)
-                        isClickable = false
-                        isFocusable = false
-                    }
-                },
-                update = { if (it.player !== player) top.iptv18.streams.core.player.PictureGuard.setPlayer(it, player) },
-                onRelease = { top.iptv18.streams.core.player.PictureGuard.setPlayer(it, null) },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        if (state.channel != null && !state.elsewhere) LivePreviewVideo(liveVm, Modifier.fillMaxSize())
         AnimatedContent(
             targetState = when {
                 state.channel == null -> "idle"
@@ -694,13 +664,13 @@ private fun ProgrammeCell(
     channel: Channel,
     cell: GuideCell,
     width: androidx.compose.ui.unit.Dp,
-    timeFormat: java.text.DateFormat,
+    timeFormat: TimeText,
     /** Landscape: one small line per programme on a flat tint (the times are in the header). */
     minimal: Boolean = false,
     onOpen: (Programme) -> Unit,
 ) {
     val extras = StreamsThemeExtras.current
-    val now = System.currentTimeMillis()
+    val now = top.iptv18.streams.core.data.nowMs()
     val p = cell.programme
     // A past gap on a channel with catch-up plays that time from the archive.
     val target = p ?: cell.playable(channel, now)
@@ -764,7 +734,7 @@ private fun ProgrammeCell(
             Column {
                 Text(p.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    timeFormat.format(Date(p.startMs)) + if (past && channel.catchupDays > 0) "  ⟲" else "",
+                    timeFormat.format(p.startMs) + if (past && channel.catchupDays > 0) "  ⟲" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = extras.textSecondary,
                     maxLines = 1,

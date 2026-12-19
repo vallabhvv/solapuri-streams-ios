@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,4 +134,80 @@ actual fun rememberInstallUpdate(): (top.iptv18.streams.core.data.update.AppRele
     val context = LocalContext.current
     val vm = top.iptv18.streams.feature.catalog.graphViewModel(key = "update") { top.iptv18.streams.feature.catalog.UpdateViewModel(it) }
     return { release -> vm.update(context, release) }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+actual fun LivePreviewVideo(vm: top.iptv18.streams.feature.catalog.LiveViewModel, modifier: androidx.compose.ui.Modifier) {
+    val player by vm.previewPlayer.collectAsStateWithLifecycle()
+    val p = player ?: return
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            androidx.media3.ui.PlayerView(ctx).apply {
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                setKeepContentOnPlayerReset(true) // kept across hand-overs; PictureGuard blanks it when another channel starts
+                isClickable = false
+                isFocusable = false
+            }
+        },
+        update = { if (it.player !== p) top.iptv18.streams.core.player.PictureGuard.setPlayer(it, p) },
+        onRelease = { top.iptv18.streams.core.player.PictureGuard.setPlayer(it, null) },
+        modifier = modifier,
+    )
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+actual fun MultiSlotVideo(vm: top.iptv18.streams.feature.catalog.MultiScreenViewModel, slot: Int, modifier: androidx.compose.ui.Modifier) {
+    val player = vm.player(slot) ?: return
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            androidx.media3.ui.PlayerView(ctx).apply {
+                useController = false
+                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                isClickable = false
+                isFocusable = false
+            }
+        },
+        update = { it.player = player },
+        onRelease = { it.player = null },
+        modifier = modifier,
+    )
+}
+
+@Composable
+actual fun KeepScreenOn() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+@Composable
+actual fun rememberPlayFrom(): (top.iptv18.streams.core.model.PlaybackRequest, androidx.compose.ui.geometry.Rect?) -> Unit {
+    val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    return { request, b ->
+        val rect = b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
+        top.iptv18.streams.core.player.Playback.start(context, request, view, rect)
+    }
+}
+
+@Composable
+actual fun rememberRotating(): () -> Boolean {
+    val activity = androidx.activity.compose.LocalActivity.current
+    return { activity?.isChangingConfigurations == true }
+}
+
+@Composable
+actual fun rememberScheduleRecording(): ((top.iptv18.streams.core.model.Channel, top.iptv18.streams.core.model.Programme) -> Unit)? {
+    val context = LocalContext.current
+    val graph = top.iptv18.streams.feature.catalog.LocalStreamsGraph.current
+    return { channel, programme ->
+        top.iptv18.streams.core.data.ScheduledRecording.schedule(context, channel.playlistId, channel.id, programme.title, programme.startMs, programme.stopMs, graph.options.options.value)
+    }
 }

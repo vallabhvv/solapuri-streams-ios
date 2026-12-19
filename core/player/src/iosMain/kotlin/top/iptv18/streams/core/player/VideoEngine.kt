@@ -35,10 +35,17 @@ interface VideoEngine {
     fun currentSubtitle(): Int
     fun selectSubtitle(index: Int)
 
+    /** Multi-screen: only the window with the sound is heard. */
+    fun setMuted(muted: Boolean)
     fun setRate(rate: Float)
     fun setAudioDelayMs(ms: Int)
     /** "fit" (normal), "fill" (crop to the screen), "16:9" or "4:3". */
     fun setAspect(mode: String)
+}
+
+/** Makes engines for the previews and multi-screen windows (set from Swift at start: `{ VlcEngine() }`). */
+object VideoEngines {
+    lateinit var create: () -> VideoEngine
 }
 
 interface VideoEngineListener {

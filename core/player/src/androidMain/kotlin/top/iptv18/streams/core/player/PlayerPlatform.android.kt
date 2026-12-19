@@ -53,3 +53,9 @@ internal actual fun screenWidthDp(): Int = androidx.compose.ui.platform.LocalCon
 
 @Composable
 internal actual fun screenHeightDp(): Int = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+
+@Composable
+internal actual fun rememberReminderGraph(): top.iptv18.streams.core.data.StreamsGraph {
+    val context = LocalContext.current
+    return remember { context.appGraph }
+}

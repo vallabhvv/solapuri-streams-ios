@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
 import top.iptv18.streams.core.designsystem.StreamsIcons
@@ -56,7 +54,7 @@ import top.iptv18.streams.feature.catalog.MoviesViewModel
 import top.iptv18.streams.feature.catalog.RootState
 import top.iptv18.streams.feature.catalog.SeriesViewModel
 import top.iptv18.streams.feature.catalog.Texts
-import top.iptv18.streams.feature.catalog.graphViewModel
+import top.iptv18.streams.feature.catalog.sharedViewModel
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,12 +84,12 @@ fun TabsScreen(
     }
     val extras = StreamsThemeExtras.current
     // ViewModels live as long as the tabs destination, so switching tabs keeps scroll and category.
-    val live = graphViewModel { LiveViewModel(it) }
-    val movies = graphViewModel { MoviesViewModel(it) }
-    val series = graphViewModel { SeriesViewModel(it) }
+    val live = sharedViewModel { LiveViewModel(it) }
+    val movies = sharedViewModel { MoviesViewModel(it) }
+    val series = sharedViewModel { SeriesViewModel(it) }
     // Side rail in landscape and on wide screens (tablets), where a bottom bar would waste scarce height.
-    val config = LocalConfiguration.current
-    val useRail = config.screenWidthDp >= 600 || config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val config = screenInfo()
+    val useRail = config.widthDp >= 600 || config.landscape
     // Landscape and wide screens: Live TV is the TV guide (laid out like the TV app), so the guide replaces this screen.
     if (useRail && tab == Tab.LIVE && !state.needsFirstSync) {
         LaunchedEffect(Unit) { onLiveAsGuide() }
@@ -144,7 +142,7 @@ private fun TabsScaffold(
                 navigationDescription = "Home",
                 onNavigation = onHome,
                 // Landscape phones: Movies and Series get a slimmer bar so more posters fit.
-                dense = useRail && LocalConfiguration.current.screenHeightDp < 500 && (tab == Tab.MOVIES || tab == Tab.SERIES),
+                dense = useRail && screenInfo().heightDp < 500 && (tab == Tab.MOVIES || tab == Tab.SERIES),
                 modifier = Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBars),
             ) {
                 // Same actions as before; the refresh button fades instead of jumping while a sync runs.

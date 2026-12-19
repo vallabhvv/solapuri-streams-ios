@@ -198,3 +198,54 @@ actual fun rememberOpenTextFile(onText: suspend (String) -> Unit, onError: (Thro
 /** iOS apps are updated by the App Store: Settings shows no update entry here (AppUpdates.enabled is false). */
 @Composable
 actual fun rememberInstallUpdate(): (AppRelease) -> Unit = {}
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun LivePreviewVideo(vm: top.iptv18.streams.feature.catalog.LiveViewModel, modifier: Modifier) {
+    val engine by vm.engine.collectAsState()
+    val e = engine ?: return
+    // Not interactive: taps go to the Compose preview box (full screen) above it.
+    androidx.compose.ui.viewinterop.UIKitView(
+        factory = { e.view },
+        modifier = modifier,
+        properties = androidx.compose.ui.viewinterop.UIKitInteropProperties(interactionMode = null),
+    )
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun MultiSlotVideo(vm: top.iptv18.streams.feature.catalog.MultiScreenViewModel, slot: Int, modifier: Modifier) {
+    val e = vm.engine(slot) ?: return
+    androidx.compose.ui.viewinterop.UIKitView(
+        factory = { e.view },
+        modifier = modifier,
+        properties = androidx.compose.ui.viewinterop.UIKitInteropProperties(interactionMode = null),
+    )
+}
+
+@Composable
+actual fun KeepScreenOn() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        UIApplication.sharedApplication.idleTimerDisabled = true
+        onDispose { UIApplication.sharedApplication.idleTimerDisabled = false }
+    }
+}
+
+@Composable
+actual fun rememberPlayFrom(): (top.iptv18.streams.core.model.PlaybackRequest, androidx.compose.ui.geometry.Rect?) -> Unit {
+    val play = top.iptv18.streams.feature.catalog.LocalPlay.current
+    return { request, _ -> play(request) }
+}
+
+/** iOS keeps the screen through a turn; "rotating" = the orientation now differs from when this screen opened. */
+@Composable
+actual fun rememberRotating(): () -> Boolean {
+    val size = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val landscape = size.width > size.height
+    val opened = remember { landscape }
+    val now by rememberUpdatedState(landscape)
+    return { now != opened }
+}
+
+// shortcut: iOS apps cannot record a stream in the background at a set time, so the guide hides "Schedule recording".
+@Composable
+actual fun rememberScheduleRecording(): ((top.iptv18.streams.core.model.Channel, top.iptv18.streams.core.model.Programme) -> Unit)? = null

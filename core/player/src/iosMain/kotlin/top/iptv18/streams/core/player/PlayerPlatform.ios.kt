@@ -42,9 +42,11 @@ internal actual fun rememberOpenApp(): (PlayerHooks.Destination) -> Unit = { Pla
 @Composable
 internal actual fun rememberPlayerEpg(): EpgRepository = LocalPlayerGraph.current.epg
 
-// shortcut: no reminder pop-ups over the iOS player yet (reminders come with notifications, phase 5).
 @Composable
-internal actual fun PlayerReminderPopups(onWatch: (PlaybackRequest) -> Unit) = Unit
+internal actual fun PlayerReminderPopups(onWatch: (PlaybackRequest) -> Unit) = ReminderPopupHost(onWatch)
+
+@Composable
+internal actual fun rememberReminderGraph(): StreamsGraph = LocalPlayerGraph.current
 @Composable
 internal actual fun screenWidthDp(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
 

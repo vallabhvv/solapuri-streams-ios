@@ -9,16 +9,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import top.iptv18.streams.core.data.Opt
 import top.iptv18.streams.core.data.Reminder
-import top.iptv18.streams.core.data.appGraph
 import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.PlaybackRequest
-import java.util.Date
 
 /**
  * Shows due programme reminders as a pop-up (Watch / Dismiss) on the screen in front: the main screen or the
@@ -27,8 +24,8 @@ import java.util.Date
  */
 @Composable
 fun ReminderPopupHost(onWatch: (PlaybackRequest) -> Unit) {
-    val context = LocalContext.current
-    val graph = remember { context.appGraph }
+    val graph = rememberReminderGraph()
+    val clock = rememberClockFormat()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var showing by remember { mutableStateOf<Reminder?>(null) }
     val queue = remember { ArrayDeque<Reminder>() }
@@ -60,8 +57,8 @@ fun ReminderPopupHost(onWatch: (PlaybackRequest) -> Unit) {
         if (o.string(Opt.REMIND_ACTION) == "WATCH") onWatch(request)
         close()
     }
-    val time = android.text.format.DateFormat.getTimeFormat(context).format(Date(r.startMs))
-    val started = r.startMs <= System.currentTimeMillis()
+    val time = clock.format(r.startMs)
+    val started = r.startMs <= top.iptv18.streams.core.data.nowMs()
     AlertDialog(
         onDismissRequest = close,
         title = { Text(r.title) },
@@ -70,3 +67,7 @@ fun ReminderPopupHost(onWatch: (PlaybackRequest) -> Unit) {
         dismissButton = { TextButton(onClick = close) { Text("Dismiss") } },
     )
 }
+
+/** The graph whose reminders are due (Android: the app's graph; iOS: the one the app provides as [LocalPlayerGraph]). */
+@Composable
+internal expect fun rememberReminderGraph(): top.iptv18.streams.core.data.StreamsGraph

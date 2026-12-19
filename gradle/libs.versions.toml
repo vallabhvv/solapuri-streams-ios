@@ -109,6 +109,7 @@ cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version.
 cmp-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version = "1.7.3" }
 cmp-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version = "2.11.0" }
 cmp-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version = "2.11.0" }
+cmp-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version = "2.10.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

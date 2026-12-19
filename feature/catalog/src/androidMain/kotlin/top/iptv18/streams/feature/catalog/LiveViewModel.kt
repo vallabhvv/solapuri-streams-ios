@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import top.iptv18.streams.core.data.AppGraph
+import top.iptv18.streams.core.data.StreamsGraph
 import top.iptv18.streams.core.data.PinResult
 import top.iptv18.streams.core.data.userMessage
 import top.iptv18.streams.core.player.PlayerHandoff
@@ -43,25 +44,25 @@ import top.iptv18.streams.core.model.Series
 
 
 
-class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKind.LIVE) {
+actual class LiveViewModel actual constructor(graph: StreamsGraph) : BrowseViewModel<Channel>(graph, ContentKind.LIVE) {
     /** The Android graph: the preview player needs its app context. */
-    private val app: AppGraph = graph
+    private val app: AppGraph = graph as AppGraph
 
-    override fun page(playlistId: Long, categoryId: String, includeLocked: Boolean) =
+    actual override fun page(playlistId: Long, categoryId: String, includeLocked: Boolean) =
         graph.catalog.channels(playlistId, categoryId, includeLocked)
 
     /** Programme on air now, keyed by channel guide key (epgChannelId). */
-    val nowPlaying: StateFlow<Map<String, Programme>> = playlistId.flatMapLatest { pid ->
+    actual val nowPlaying: StateFlow<Map<String, Programme>> = playlistId.flatMapLatest { pid ->
         if (pid == null) flowOf(emptyMap()) else graph.epg.nowPlaying(pid)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** The channels on screen: portals that send the guide per channel are asked for these. */
-    fun showChannels(channels: List<Channel>) {
+    actual fun showChannels(channels: List<Channel>) {
         channels.groupBy { it.playlistId }.forEach { (pid, list) -> graph.epg.requestChannels(pid, list.mapNotNull { it.epgChannelId }) }
     }
 
     /** Zapping in the player stays within the category the channel was opened from. */
-    fun playRequest(channel: Channel) =
+    actual fun playRequest(channel: Channel): PlaybackRequest =
         PlaybackRequest(channel.playlistId, ContentKind.LIVE, channel.id, contextId = selectedCategory.value)
 
     // ---- Preview: the highlighted channel plays in a window next to the list ----
@@ -71,7 +72,7 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
     private var previewJob: Job? = null
     private var previewAttempt = 0
     private val _preview = MutableStateFlow(LivePreviewState())
-    val preview: StateFlow<LivePreviewState> = _preview.asStateFlow()
+    actual val preview: StateFlow<LivePreviewState> = _preview.asStateFlow()
 
     /** The preview's player (null until a channel has been previewed, or while it is in the full-screen player). */
     val previewPlayer: StateFlow<Player?> = _previewPlayer.asStateFlow()
@@ -145,10 +146,10 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
      * next few hours. Only one stream is open at a time, so this never uses more than one provider connection:
      * while the full-screen player (or its picture-in-picture window) is open, the channel plays there instead.
      */
-    fun preview(channel: Channel) = preview(channel, attempt = 0)
+    actual fun preview(channel: Channel) = preview(channel, attempt = 0)
 
     /** The phone was turned: preview the channel the other screen was playing (see [LiveSpot]). */
-    fun previewById(playlistId: Long, channelId: String) {
+    actual fun previewById(playlistId: Long, channelId: String) {
         if (_preview.value.channel?.id == channelId || PlayerHandoff.fullPlayerOpen.value) return
         viewModelScope.launch {
             val channel = runCatching { graph.catalog.channel(playlistId, channelId) }.getOrNull() ?: return@launch
@@ -221,7 +222,7 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
     }
 
     /** Previews the channel [step] places away in [order] (wrapping), for next/previous buttons and D-pad. */
-    fun previewNeighbour(order: List<Channel>, step: Int) {
+    actual fun previewNeighbour(order: List<Channel>, step: Int) {
         val current = _preview.value.channel
         if (current == null) {
             order.firstOrNull()?.let(::preview)
@@ -251,7 +252,7 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
      * player (which continues it without reloading). Returns false when there is nothing to hand over; the caller
      * then just opens the player.
      */
-    fun handOffPreview(): Boolean {
+    actual fun handOffPreview(): Boolean {
         val engine = previewEngine ?: return false
         val state = _preview.value
         val channel = state.channel ?: return false
@@ -265,7 +266,7 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
     }
 
     /** Closes the preview stream (leaving the screen); the channel stays selected. */
-    fun suspendPreview() {
+    actual fun suspendPreview() {
         active = false
         previewJob?.cancel()
         previewEngine?.stop()
@@ -275,7 +276,7 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
      * The Live TV screen is visible again: continue with the stream the full-screen player handed back (it may be
      * another channel if the user switched there), or reopen the selected channel.
      */
-    fun resumePreview() {
+    actual fun resumePreview() {
         active = true
         if (PlayerHandoff.fullPlayerOpen.value) {
             _preview.update { it.copy(elsewhere = true, channel = it.channel ?: PlayerHandoff.channelInPlayer.value) }
@@ -316,16 +317,3 @@ class LiveViewModel(graph: AppGraph) : BrowseViewModel<Channel>(graph, ContentKi
         const val PREVIEW_RETRIES = 2
     }
 }
-
-/** What the live preview window shows. */
-data class LivePreviewState(
-    val channel: Channel? = null,
-    val loading: Boolean = false,
-    val error: String? = null,
-    /** Playing, but with a problem worth telling the user (for example audio the device cannot decode). */
-    val warning: String? = null,
-    /** Current and upcoming programmes of [channel] (current first), for the now/next panel. */
-    val programmes: List<Programme> = emptyList(),
-    /** The stream is playing in the full-screen player or its picture-in-picture window, not here. */
-    val elsewhere: Boolean = false,
-)

@@ -18,6 +18,7 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.androidx.paging.compose)
+            implementation(libs.cmp.navigation.compose)
         }
         // Android keeps the BOM's Jetpack Compose versions.
         androidMain.dependencies {

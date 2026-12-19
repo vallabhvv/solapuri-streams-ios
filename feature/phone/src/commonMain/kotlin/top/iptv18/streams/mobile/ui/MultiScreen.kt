@@ -1,7 +1,5 @@
 package top.iptv18.streams.mobile.ui
 
-import android.content.res.Configuration
-import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,30 +48,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import top.iptv18.streams.core.designsystem.StreamsThemeExtras
 import top.iptv18.streams.core.model.Channel
 import top.iptv18.streams.feature.catalog.MultiScreenViewModel
 import top.iptv18.streams.feature.catalog.MultiSlot
-import top.iptv18.streams.feature.catalog.graphViewModel
+import top.iptv18.streams.feature.catalog.sharedViewModel
 
 /** Phone/tablet multi-screen: 2–4 live channels; tap a window to give it the sound. */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MultiScreenScreen(onBack: () -> Unit) {
-    val vm = graphViewModel(key = "multi") { MultiScreenViewModel(it) }
+    val vm = sharedViewModel(key = "multi") { MultiScreenViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val extras = StreamsThemeExtras.current
     var pickerFor by remember { mutableStateOf<Int?>(null) }
@@ -81,11 +72,7 @@ fun MultiScreenScreen(onBack: () -> Unit) {
     // Stop using provider connections while the screen is not visible; keep the display on while watching.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pauseAll() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.resumeAll() }
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn()
 
     Scaffold(
         containerColor = Color.Black,
@@ -118,11 +105,12 @@ fun MultiScreenScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().background(extras.surfaces.background).padding(horizontal = 16.dp, vertical = 6.dp),
                 )
             }
-            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val landscape = screenInfo().landscape
             val slot: @Composable RowScope.(Int) -> Unit = { i ->
                 SlotView(
                     slot = state.slots[i],
-                    player = vm.player(i),
+                    vm = vm,
+                    index = i,
                     hasAudio = state.audioSlot == i,
                     showAudioMark = state.activeStreams > 1,
                     onSelect = { vm.selectAudio(i) },
@@ -161,11 +149,11 @@ fun MultiScreenScreen(onBack: () -> Unit) {
     }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 private fun SlotView(
     slot: MultiSlot,
-    player: Player?,
+    vm: MultiScreenViewModel,
+    index: Int,
     hasAudio: Boolean,
     showAudioMark: Boolean,
     onSelect: () -> Unit,
@@ -188,22 +176,7 @@ private fun SlotView(
             )
             .clickable(onClickLabel = if (channel == null) "Add channel" else "Turn sound on") { if (channel == null) onPick() else onSelect() },
     ) {
-        if (channel != null && player != null) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                        isClickable = false
-                        isFocusable = false
-                    }
-                },
-                update = { it.player = player },
-                onRelease = { it.player = null },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        if (channel != null) MultiSlotVideo(vm, index, Modifier.fillMaxSize())
         when {
             channel == null -> Text(
                 "+  Add channel",

@@ -32,6 +32,9 @@ targets:
         CFBundleVersion: "45"
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true # ProMotion 120 Hz for Compose
+        # Downloads and recordings (Documents/Solapuri) show in the Files app, like Android's Download/Solapuri.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         # IPTV servers are mostly plain http (Android allows it in streams_network_security_config.xml).
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -56,6 +59,8 @@ targets:
       - sdk: CoreGraphics.framework
       - sdk: VideoToolbox.framework
       - sdk: CoreMedia.framework
+      - sdk: AVKit.framework # AirPlay button
+      - sdk: UserNotifications.framework # reminders
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: solapuristreams.iptv18.top

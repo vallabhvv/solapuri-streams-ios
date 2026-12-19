@@ -3,6 +3,8 @@ package top.iptv18.streams.core.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.outputVolume
 import platform.UIKit.UIScreen
+import platform.Foundation.dateWithTimeIntervalSince1970
 import top.iptv18.streams.core.data.StreamsGraph
 import top.iptv18.streams.core.data.nowMs
 import top.iptv18.streams.core.data.userMessage
@@ -35,17 +38,29 @@ fun IosPlayerScreen(graph: StreamsGraph, engine: VideoEngine, request: PlaybackR
     CompositionLocalProvider(LocalPlayerGraph provides graph) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             UIKitView(factory = { engine.view }, modifier = Modifier.fillMaxSize())
-            PlayerOverlay(player.ui, player, castButton = null)
+            PlayerOverlay(player.ui, player, castButton = { AirPlayButton() })
         }
     }
 }
+
+/** AirPlay: the system route picker (Apple TV, AirPlay speakers), in place of Android's Cast button. */
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@Composable
+private fun AirPlayButton() = UIKitView(
+    factory = {
+        platform.AVKit.AVRoutePickerView().apply {
+            tintColor = platform.UIKit.UIColor.whiteColor
+            prioritizesVideoDevices = true
+        }
+    },
+    modifier = Modifier.size(40.dp),
+)
 
 /**
  * The iOS player: fills the shared overlay ([PlayerUiState]) and carries out its [PlayerActions] on [VideoEngine].
  * It follows Android's PlayerActivity (kept separate on purpose, so the Android player stays untouched): spinner only
  * when slow (2.5 s on open, 1 s on a stall), the old picture kept until the new first frame, resume positions saved.
- * shortcut: no picture-in-picture, multiview, downloads, recording, Cast/AirPlay or screen jumps yet (phases 4-5);
- * those actions show a short message.
+ * shortcut: no picture-in-picture (MobileVLCKit 3 has none); that action shows a short message.
  */
 class IosPlayer(
     private val graph: StreamsGraph,
@@ -70,6 +85,14 @@ class IosPlayer(
         engine.setListener(this)
         open(first)
         scope.launch {
+            graph.media.recordingChannels.collect { ids ->
+                recordingIds = ids
+                val r = request
+                ui.recording = r?.kind == ContentKind.LIVE && r.itemId in ids
+            }
+        }
+        scope.launch { connectionLimit = graph.playlists.get(first.playlistId)?.maxConnections }
+        scope.launch {
             while (true) {
                 tick()
                 delay(500)
@@ -89,6 +112,7 @@ class IosPlayer(
     private fun open(next: PlaybackRequest) {
         saveProgress()
         request = next
+        ui.recording = next.kind == ContentKind.LIVE && next.itemId in recordingIds
         triedFallback = false
         ui.ended = false
         ui.awaitingPicture = true
@@ -222,11 +246,19 @@ class IosPlayer(
     // --- PlayerActions ---------------------------------------------------------------------------
 
     override fun close() {
+        markReturn()
         release()
         onClose()
     }
 
-    override fun enterPip() = say("Picture-in-picture comes in a later update.")
+    /** Back / close on a live channel: Live TV opens its group and highlights it (as Android's player). */
+    private fun markReturn() {
+        val channel = ui.channel ?: return
+        if (item?.isLive != true) return
+        PlayerHooks.returnTo.value = PlayerHooks.ReturnTarget(channel.playlistId, channel.id, ui.groupId ?: channel.categoryId)
+    }
+
+    override fun enterPip() = say("Picture-in-picture is not available with this player on iPhone and iPad.")
 
     override fun togglePlay() {
         ui.touch++
@@ -266,9 +298,9 @@ class IosPlayer(
         }
     }
 
-    override fun openMultiview() = say("Multiview comes in a later update.")
+    override fun openMultiview() = openInApp(PlayerHooks.Destination.MULTIVIEW)
 
-    override fun openSettings() = say("Settings open from the app's menu on iPhone and iPad.")
+    override fun openSettings() = openInApp(PlayerHooks.Destination.SETTINGS)
 
     override fun loadGroups() {
         val current = request ?: return
@@ -293,7 +325,8 @@ class IosPlayer(
 
     override fun openInApp(destination: PlayerHooks.Destination) {
         PlayerHooks.request(destination)
-        close()
+        release()
+        onClose()
     }
 
     override fun setAudioDelay(ms: Int) {
@@ -343,8 +376,60 @@ class IosPlayer(
                 ui.sheet = null
             }
         }
+        Sheet.RECORD -> recordChoices()
         else -> emptyList()
     }
+
+    // ---- Recording and downloads (Documents/Solapuri, as Android's Download/Solapuri) ----
+
+    private var recordingIds: Set<String> = emptySet()
+    private var connectionLimit: Int? = null
+
+    /** Record sheet: stop, or record until the programme ends / for a set time (as Android). */
+    private fun recordChoices(): List<Choice> {
+        val r = request?.takeIf { it.kind == ContentKind.LIVE } ?: return emptyList()
+        val job = graph.media.jobs.value.firstOrNull { it.kind == top.iptv18.streams.core.data.media.MediaKind.RECORDING && it.active && it.itemId == r.itemId }
+        if (job != null) {
+            return listOf(
+                Choice("Recording to Files › Solapuri Streams › Solapuri › Recordings", job.stopAtMs?.let { "Until ${clock(it)}" }),
+                Choice("Stop recording", "Keeps what was recorded") {
+                    graph.media.stopRecording(job.id)
+                    ui.pill = "Recording saved"
+                    ui.sheet = null
+                },
+            )
+        }
+        val now = nowMs()
+        val programme = ui.programmes.firstOrNull { it.startMs <= now && it.stopMs > now }
+        val options = buildList {
+            if (programme != null) add(Triple("Until this programme ends", "${programme.title} · ends ${clock(programme.stopMs)}", programme.stopMs))
+            add(Triple("30 minutes", null, now + 30 * 60_000L))
+            add(Triple("1 hour", null, now + 60 * 60_000L))
+            add(Triple("2 hours", null, now + 2 * 60 * 60_000L))
+            add(Triple("Until I stop it", "Up to 4 hours", now + 4 * 60 * 60_000L))
+        }
+        // iPhone and iPad record over a second connection (Android can reuse the stream being watched).
+        val note = if (connectionLimit == 1) listOf(Choice("Your account allows 1 connection: a recording needs a second one, so it may fail while you watch.")) else emptyList()
+        return note + options.map { (label, detail, stopAt) ->
+            val pad = if (programme != null && stopAt == programme.stopMs) graph.options.options.value.int(top.iptv18.streams.core.data.Opt.RECORD_AFTER) * 60_000L else 0L
+            Choice(label, detail) {
+                ui.sheet = null
+                scope.launch {
+                    try {
+                        graph.media.record(r.playlistId, r.itemId, stopAt + pad, programme?.title)
+                        ui.pill = "Recording started"
+                    } catch (e: Exception) {
+                        ui.pill = e.userMessage()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun clock(epochMs: Long): String = platform.Foundation.NSDateFormatter().apply {
+        dateStyle = platform.Foundation.NSDateFormatterNoStyle
+        timeStyle = platform.Foundation.NSDateFormatterShortStyle
+    }.stringFromDate(platform.Foundation.NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0))
 
     private fun sleepIn(minutes: Int) {
         sleep?.cancel()
@@ -390,5 +475,20 @@ class IosPlayer(
     // shortcut: iOS lets only the system volume controls change the volume; this shows the current level.
     override fun adjustVolume(delta: Float): Float = AVAudioSession.sharedInstance().outputVolume
 
-    override fun download() = say("Downloads come in a later update.")
+    override fun download() {
+        val r = request ?: return
+        scope.launch {
+            try {
+                when (r.kind) {
+                    ContentKind.MOVIE -> graph.media.downloadMovie(r.playlistId, r.itemId)
+                    ContentKind.EPISODE -> graph.media.downloadEpisode(r.playlistId, r.itemId)
+                    ContentKind.CATCHUP -> graph.media.downloadCatchUp(r, r.titleHint ?: ui.title, ui.channel?.name ?: "Catch-up")
+                    else -> return@launch
+                }
+                ui.pill = "Downloading to Files › Solapuri Streams"
+            } catch (e: Exception) {
+                ui.pill = e.userMessage()
+            }
+        }
+    }
 }

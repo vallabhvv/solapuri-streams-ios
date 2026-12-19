@@ -24,12 +24,11 @@ class IosAppGraph(val userAgent: String) : StreamsGraph {
     override val database: StreamsDatabase by lazy { createStreamsDatabase() }
 
     // Settings › General / Playlists › User-Agent; blank = the app's own (same rule as Android's interceptor).
-    private val sourceHttp by lazy {
-        UrlSessionSourceHttp {
-            activePlaylistId?.let { options.options.value.userAgentFor(it) }?.ifBlank { null }
-                ?: options.options.value.string(Opt.USER_AGENT).ifBlank { userAgent }
-        }
-    }
+    private fun agent(): String =
+        activePlaylistId?.let { options.options.value.userAgentFor(it) }?.ifBlank { null }
+            ?: options.options.value.string(Opt.USER_AGENT).ifBlank { userAgent }
+
+    private val sourceHttp by lazy { UrlSessionSourceHttp(::agent) }
     private val xtream: XtreamClient by lazy { XtreamClient(sourceHttp) }
     private val vault: CredentialVault by lazy { KeychainCredentialVault() }
     private val storeDir by lazy { appSupportDir() + "/datastore" }
@@ -47,7 +46,7 @@ class IosAppGraph(val userAgent: String) : StreamsGraph {
     override val backup: BackupRepository by lazy { BackupRepository(database, playlists, settings, options) }
     override val catchUp: CatchUpRepository by lazy { CatchUpRepository(catalog, playlists, epg, xtream, parental) }
     override val reminders: ReminderScheduler by lazy { IosReminders(database) }
-    override val media: top.iptv18.streams.core.data.media.MediaDownloads by lazy { top.iptv18.streams.core.data.media.IosMediaDownloads() }
+    override val media: top.iptv18.streams.core.data.media.IosMediaDownloads by lazy { top.iptv18.streams.core.data.media.IosMediaDownloads(database, playback, appScope, ::agent) }
 
     /** The playlist in use (for its own User-Agent); kept current from [onAppStart]. */
     @Volatile
@@ -57,6 +56,7 @@ class IosAppGraph(val userAgent: String) : StreamsGraph {
     /** Call once when the app starts. */
     fun onAppStart() {
         appScope.launch { playlists.activePlaylist.collect { activePlaylistId = it?.id } }
+        media.onAppStart()
         // Parental controls › Don't require PIN after unlocking: lock again after the chosen time.
         appScope.launch {
             parental.unlocked.collectLatest { unlocked ->

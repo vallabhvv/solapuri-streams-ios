@@ -107,6 +107,8 @@ final class VlcEngine: NSObject, VideoEngine, VLCMediaPlayerDelegate {
         if index >= 0 && Int(index) < ids.count { player.currentVideoSubTitleIndex = ids[Int(index)].int32Value }
     }
 
+    func setMuted(muted: Bool) { player.audio?.isMuted = muted }
+
     func setRate(rate: Float) { player.rate = rate }
 
     func setAudioDelayMs(ms: Int32) { player.currentAudioPlaybackDelay = Int(ms) * 1000 }

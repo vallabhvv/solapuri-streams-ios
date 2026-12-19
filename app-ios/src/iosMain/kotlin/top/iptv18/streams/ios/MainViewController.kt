@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -32,20 +39,24 @@ import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.PlaybackRequest
 import top.iptv18.streams.core.model.SyncState
 import top.iptv18.streams.core.player.IosPlayerScreen
+import top.iptv18.streams.core.player.LocalPlayerGraph
+import top.iptv18.streams.core.player.PlayerHooks
+import top.iptv18.streams.core.player.ReminderPopupHost
 import top.iptv18.streams.core.player.VideoEngine
 import top.iptv18.streams.feature.catalog.AppVersion
 import top.iptv18.streams.feature.catalog.BrandIntro
 import top.iptv18.streams.feature.catalog.LocalAppVersion
 import top.iptv18.streams.feature.catalog.LocalPlay
+import top.iptv18.streams.feature.catalog.LiveSpot
 import top.iptv18.streams.feature.catalog.LocalStreamsGraph
 import top.iptv18.streams.feature.catalog.RootState
 import top.iptv18.streams.feature.catalog.RootViewModel
 import top.iptv18.streams.feature.catalog.sharedViewModel
-import top.iptv18.streams.mobile.ui.HomeScreen
+import top.iptv18.streams.mobile.ui.MainNavigation
 import top.iptv18.streams.mobile.ui.OnboardingScreen
 import top.iptv18.streams.mobile.ui.ToastHost
 
-/** Entry point called from Swift (iosApp/iosApp/iOSApp.swift) with the VLC engine. */
+/** Entry point called from Swift (iosApp/iosApp/iOSApp.swift) with the full-screen player's VLC engine. */
 fun MainViewController(engine: VideoEngine): UIViewController = ComposeUIViewController { App(engine) }
 
 /** Like Android's "SolapuriStreams/<version> (Android; mobile)": honest app name and form factor. */
@@ -73,38 +84,34 @@ private fun App(engine: VideoEngine) {
     val graph = remember { IosAppGraph(userAgent()).also { it.onAppStart() } }
     var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
     // Same order as Android's MainActivity: graph first, then the user's colours and font size, then the theme.
-    CompositionLocalProvider(LocalStreamsGraph provides graph, LocalPlay provides { playing = it }, LocalAppVersion provides appVersion()) {
+    CompositionLocalProvider(
+        LocalStreamsGraph provides graph,
+        LocalPlayerGraph provides graph,
+        LocalPlay provides { playing = it },
+        LocalAppVersion provides appVersion(),
+    ) {
         UserTheme(Brand.tokens) { tokens, fontScale ->
         StreamsTheme(tokens = tokens, fontScale = fontScale) {
             var intro by remember { mutableStateOf(true) }
             val root = sharedViewModel { RootViewModel(it) }
             val state by root.state.collectAsStateWithLifecycle()
 
-            // CI test path: sign in to the mock server, import it, show Home, then play its first channel.
             val demoServer = remember { launchArgument("-demoXtream") }
-            LaunchedEffect(demoServer) {
-                if (demoServer == null) return@LaunchedEffect
-                runCatching {
-                    val id = graph.playlists.addXtream("Demo", demoServer, "demo", "demo").id
-                    graph.playlists.setActive(id)
-                    graph.sync.start(id).join()
-                    (graph.sync.state(id).first() as? SyncState.Failed)?.let { NSLog("Demo import failed: %@", it.message); return@LaunchedEffect }
-                    val first = graph.catalog.guideChannels(id, CategoryIds.ALL, includeLocked = true).firstOrNull()
-                        ?: run { NSLog("Demo playlist has no channels"); return@LaunchedEffect }
-                    delay(8_000) // time for the recording to show Home
-                    playing = PlaybackRequest(id, ContentKind.LIVE, first.id, contextId = CategoryIds.ALL)
-                }.onFailure { NSLog("Demo failed: %@", it.userMessage()) }
-            }
+            LaunchedEffect(demoServer) { if (demoServer != null) demoTour(graph, demoServer) { playing = it } }
 
             // Like MobileRoot: theme background behind every screen; the start animation covers the screen underneath.
             Box(Modifier.fillMaxSize().background(StreamsThemeExtras.current.surfaces.background)) {
-                val request = playing
-                when {
-                    request != null -> IosPlayerScreen(graph, engine, request, onClose = { playing = null })
-                    state is RootState.NoPlaylists -> OnboardingScreen(firstRun = true, onDone = {}, onCancel = null)
-                    // shortcut: Home's tiles do nothing yet; navigation to the other screens comes next (phase 4).
-                    state is RootState.Ready -> HomeScreen(onOpen = {})
-                    else -> AuroraBackground(Modifier.fillMaxSize()) {}
+                // The app's screens stay underneath the player (navigation is kept); like Android's activity behind
+                // the player they are stopped meanwhile, so Live TV previews and multi-screen close their streams.
+                StoppedWhile(playing != null) {
+                    when (val s = state) {
+                        is RootState.NoPlaylists -> OnboardingScreen(firstRun = true, onDone = {}, onCancel = null)
+                        is RootState.Ready -> MainNavigation(s, root, reminderPopups = { onWatch -> ReminderPopupHost(onWatch) })
+                        else -> AuroraBackground(Modifier.fillMaxSize()) {}
+                    }
+                }
+                playing?.let { request ->
+                    key(request) { IosPlayerScreen(graph, engine, request, onClose = { playing = null }) }
                 }
                 ToastHost()
                 if (intro) {
@@ -121,4 +128,52 @@ private fun App(engine: VideoEngine) {
         }
         }
     }
+}
+
+/** Gives [content] a lifecycle that goes to CREATED (stopped) while [stopped], and otherwise follows the screen's. */
+@Composable
+private fun StoppedWhile(stopped: Boolean, content: @Composable () -> Unit) {
+    val parent = LocalLifecycleOwner.current
+    val owner = remember(parent) {
+        object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+    }
+    DisposableEffect(parent, stopped) {
+        fun sync() {
+            val state = parent.lifecycle.currentState
+            owner.registry.currentState = if (stopped && state > Lifecycle.State.CREATED) Lifecycle.State.CREATED else state
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync() }
+        parent.lifecycle.addObserver(observer)
+        sync()
+        onDispose { parent.lifecycle.removeObserver(observer) }
+    }
+    CompositionLocalProvider(LocalLifecycleOwner provides owner, content = content)
+}
+
+/**
+ * CI test path (`-demoXtream <mock server>`): signs in to the mock server and imports it, then shows Home, Live TV with
+ * the first channel previewing (the TV guide on iPad), multi-screen, Settings and the full-screen player, so the
+ * recording shows each.
+ */
+private suspend fun demoTour(graph: IosAppGraph, server: String, play: (PlaybackRequest) -> Unit) {
+    runCatching {
+        val id = graph.playlists.addXtream("Demo", server, "demo", "demo").id
+        graph.playlists.setActive(id)
+        graph.sync.start(id).join()
+        (graph.sync.state(id).first() as? SyncState.Failed)?.let { NSLog("Demo import failed: %@", it.message); return }
+        val first = graph.catalog.guideChannels(id, CategoryIds.ALL, includeLocked = true).firstOrNull()
+            ?: run { NSLog("Demo playlist has no channels"); return }
+        delay(8_000) // Home
+        LiveSpot.leave(LiveSpot.Spot(id, CategoryIds.ALL, first.id, playing = true))
+        PlayerHooks.returnTo.value = PlayerHooks.ReturnTarget(id, first.id, CategoryIds.ALL)
+        delay(15_000) // Live TV previewing
+        PlayerHooks.request(PlayerHooks.Destination.MULTIVIEW)
+        delay(7_000)
+        PlayerHooks.request(PlayerHooks.Destination.SETTINGS)
+        delay(7_000)
+        play(PlaybackRequest(id, ContentKind.LIVE, first.id, contextId = CategoryIds.ALL))
+    }.onFailure { NSLog("Demo failed: %@", it.userMessage()) }
 }

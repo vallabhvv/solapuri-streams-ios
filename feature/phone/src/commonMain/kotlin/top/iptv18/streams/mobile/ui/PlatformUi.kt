@@ -74,3 +74,27 @@ expect fun rememberOpenTextFile(onText: suspend (String) -> Unit, onError: (Thro
 /** Downloads and installs an app update (Android direct builds; iOS apps are updated by the App Store). */
 @Composable
 expect fun rememberInstallUpdate(): (top.iptv18.streams.core.data.update.AppRelease) -> Unit
+
+/** The live preview's picture (Android: ExoPlayer in a PlayerView; iOS: the VLC engine's view). Nothing until it plays. */
+@Composable
+expect fun LivePreviewVideo(vm: top.iptv18.streams.feature.catalog.LiveViewModel, modifier: androidx.compose.ui.Modifier)
+
+/** A multi-screen window's picture. */
+@Composable
+expect fun MultiSlotVideo(vm: top.iptv18.streams.feature.catalog.MultiScreenViewModel, slot: Int, modifier: androidx.compose.ui.Modifier)
+
+/** Keeps the display on while this is on screen. */
+@Composable
+expect fun KeepScreenOn()
+
+/** Starts the player; Android lets it grow out of [bounds] (the preview's window coordinates) when given. */
+@Composable
+expect fun rememberPlayFrom(): (top.iptv18.streams.core.model.PlaybackRequest, androidx.compose.ui.geometry.Rect?) -> Unit
+
+/** True while the screen is being rebuilt for a turn of the phone (Android: a configuration change). */
+@Composable
+expect fun rememberRotating(): () -> Boolean
+
+/** Records a future programme when it airs (Android); null where the app cannot record in the background (iOS). */
+@Composable
+expect fun rememberScheduleRecording(): ((top.iptv18.streams.core.model.Channel, top.iptv18.streams.core.model.Programme) -> Unit)?

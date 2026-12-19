@@ -2,8 +2,6 @@ package top.iptv18.streams.mobile.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.graphicsLayer
-import android.text.format.DateFormat
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -64,21 +62,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -91,12 +81,10 @@ import top.iptv18.streams.core.model.ContentKind
 import top.iptv18.streams.core.model.PlaybackRequest
 import top.iptv18.streams.core.model.Programme
 import top.iptv18.streams.core.model.canCatchUp
-import top.iptv18.streams.core.player.Playback
 import top.iptv18.streams.feature.catalog.CategoryItem
 import top.iptv18.streams.feature.catalog.LivePreviewState
 import top.iptv18.streams.feature.catalog.LiveViewModel
 import top.iptv18.streams.feature.catalog.PinDialog
-import java.util.Date
 
 /**
  * Live TV: the highlighted channel plays in a preview window while you browse, so channels can be switched
@@ -107,7 +95,7 @@ import java.util.Date
 fun LiveScreen(vm: LiveViewModel) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     // Every playlist's groups (All favourites on top; tap a playlist name to expand it).
-    val groupsVm = top.iptv18.streams.feature.catalog.graphViewModel(key = "phone-groups-LIVE") { top.iptv18.streams.feature.catalog.PlaylistGroupsViewModel(it, ContentKind.LIVE) }
+    val groupsVm = top.iptv18.streams.feature.catalog.sharedViewModel(key = "phone-groups-LIVE") { top.iptv18.streams.feature.catalog.PlaylistGroupsViewModel(it, ContentKind.LIVE) }
     val allGroups by groupsVm.playlists.collectAsStateWithLifecycle()
     val activeId by vm.activePlaylistId.collectAsStateWithLifecycle()
     var channelMenu by remember { mutableStateOf<Channel?>(null) }
@@ -129,7 +117,7 @@ fun LiveScreen(vm: LiveViewModel) {
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val preview by vm.preview.collectAsStateWithLifecycle()
     val items = vm.items.collectAsLazyPagingItems()
-    val context = LocalContext.current
+    val startPlayback = top.iptv18.streams.feature.catalog.LocalPlay.current
     var askPin by remember { mutableStateOf(false) }
 
     // The preview holds a provider connection only while this screen is visible.
@@ -142,12 +130,12 @@ fun LiveScreen(vm: LiveViewModel) {
 
     // Turning the phone (landscape shows the TV guide instead): the guide opens in this group on this channel, and
     // coming back from the guide this screen opens where the guide was.
-    val activity = androidx.activity.compose.LocalActivity.current
+    val rotating = rememberRotating()
     val spotNow by androidx.compose.runtime.rememberUpdatedState(
         activeId?.let { pid -> top.iptv18.streams.feature.catalog.LiveSpot.Spot(pid, selected, preview.channel?.id, playing = preview.channel != null) },
     )
     DisposableEffect(Unit) {
-        onDispose { if (activity?.isChangingConfigurations == true) spotNow?.let(top.iptv18.streams.feature.catalog.LiveSpot::leave) }
+        onDispose { if (rotating()) spotNow?.let(top.iptv18.streams.feature.catalog.LiveSpot::leave) }
     }
     LaunchedEffect(Unit) {
         val spot = top.iptv18.streams.feature.catalog.LiveSpot.take() ?: return@LaunchedEffect
@@ -159,23 +147,19 @@ fun LiveScreen(vm: LiveViewModel) {
         }
     }
 
-    val previewPlayer by vm.previewPlayer.collectAsStateWithLifecycle()
-    val view = LocalView.current
+    val playFrom = rememberPlayFrom()
     var previewBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val openFullScreen: (Channel) -> Unit = { channel ->
         // The full-screen player continues the preview's stream (no reload) and grows out of the preview window.
         if (preview.channel?.id != channel.id || !vm.handOffPreview()) vm.suspendPreview() // one connection at a time
-        val b = previewBounds
-        val rect = b?.let { android.graphics.Rect(it.left.toInt(), it.top.toInt(), it.right.toInt(), it.bottom.toInt()) }
-        Playback.start(context, vm.playRequest(channel), view, rect)
+        playFrom(vm.playRequest(channel), previewBounds)
     }
     val onBounds: (androidx.compose.ui.geometry.Rect) -> Unit = { previewBounds = it }
     // A past programme from the guide under the preview: play it from its start (catch-up) in the player.
     val playCatchUp: (Programme) -> Unit = { p ->
         preview.channel?.let { channel ->
             vm.suspendPreview() // one connection at a time
-            Playback.start(
-                context,
+            startPlayback(
                 PlaybackRequest(channel.playlistId, ContentKind.CATCHUP, channel.id, contextId = selected, startMs = p.startMs, endMs = p.stopMs, titleHint = p.title),
             )
         }
@@ -188,7 +172,7 @@ fun LiveScreen(vm: LiveViewModel) {
     // Portrait only: landscape and wide screens show the TV guide instead of this screen.
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            PreviewPane(previewPlayer, preview, onBounds, onFullScreen = { preview.channel?.let(openFullScreen) }, onRetry = { preview.channel?.let(vm::preview) }, onStep = { vm.previewNeighbour(order(), it) })
+            PreviewPane(vm, preview, onBounds, onFullScreen = { preview.channel?.let(openFullScreen) }, onRetry = { preview.channel?.let(vm::preview) }, onStep = { vm.previewNeighbour(order(), it) })
         }
         if (preview.programmes.isNotEmpty()) {
             Box(Modifier.padding(horizontal = 16.dp)) {
@@ -265,10 +249,9 @@ private fun ChannelListOrLocked(
 }
 
 /** The video window: playing channel, idle art before a channel is chosen, loading and error states. */
-@OptIn(UnstableApi::class)
 @Composable
 private fun PreviewPane(
-    player: Player?,
+    vm: LiveViewModel,
     state: LivePreviewState,
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onFullScreen: () -> Unit,
@@ -290,23 +273,7 @@ private fun PreviewPane(
             .border(1.dp, extras.divider, shape)
             .clickable(enabled = state.channel != null && state.error == null, onClickLabel = "Full screen", onClick = onFullScreen),
     ) {
-        if (state.channel != null && player != null && !state.elsewhere) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                        setKeepContentOnPlayerReset(true) // kept across hand-overs; PictureGuard blanks it when another channel starts
-                        isClickable = false
-                        isFocusable = false
-                    }
-                },
-                update = { if (it.player !== player) top.iptv18.streams.core.player.PictureGuard.setPlayer(it, player) },
-                onRelease = { top.iptv18.streams.core.player.PictureGuard.setPlayer(it, null) },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        if (state.channel != null && !state.elsewhere) LivePreviewVideo(vm, Modifier.fillMaxSize())
         AnimatedContent(
             targetState = when {
                 state.channel == null -> "idle"
@@ -405,7 +372,7 @@ private fun PreviewPane(
                 Column(Modifier.weight(1f)) {
                     if (!nameBelow) {
                         Text(channel.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        state.programmes.firstOrNull { it.isOnAt(System.currentTimeMillis()) }?.let {
+                        state.programmes.firstOrNull { it.isOnAt(top.iptv18.streams.core.data.nowMs()) }?.let {
                             Text(it.title, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -418,15 +385,14 @@ private fun PreviewPane(
     }
     if (nameBelow) {
         state.channel?.let { channel ->
-            val now = System.currentTimeMillis()
+            val now = top.iptv18.streams.core.data.nowMs()
             val current = state.programmes.firstOrNull { it.isOnAt(now) }
-            val context = LocalContext.current
-            val timeFormat = remember { DateFormat.getTimeFormat(context) }
+            val timeFormat = rememberTimeFormat()
             Spacer(Modifier.height(12.dp))
             Text(channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             current?.let { p ->
                 Text(
-                    "${p.title}, ${timeFormat.format(Date(p.startMs))} – ${timeFormat.format(Date(p.stopMs))}",
+                    "${p.title}, ${timeFormat.format(p.startMs)} – ${timeFormat.format(p.stopMs)}",
                     style = MaterialTheme.typography.bodyMedium, color = StreamsThemeExtras.current.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -449,9 +415,8 @@ private fun NowNext(
     maxHeight: androidx.compose.ui.unit.Dp? = null,
 ) {
     val extras = StreamsThemeExtras.current
-    val context = LocalContext.current
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
-    val now = System.currentTimeMillis()
+    val timeFormat = rememberTimeFormat()
+    val now = top.iptv18.streams.core.data.nowMs()
     val current = programmes.firstOrNull { it.isOnAt(now) }
     val upcoming = programmes.filter { it.startMs >= (current?.stopMs ?: now) }.take(5)
     val earlier = programmes.filter { it.stopMs <= (current?.startMs ?: now) }.takeLast(5).reversed()
@@ -470,14 +435,14 @@ private fun NowNext(
                 Tag("Now", extras.primary, extras.onPrimary)
                 Spacer(Modifier.width(8.dp))
                 Text(p.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text("${timeFormat.format(Date(p.startMs))}–${timeFormat.format(Date(p.stopMs))}", style = MaterialTheme.typography.labelSmall, color = extras.textSecondary)
+                Text("${timeFormat.format(p.startMs)}–${timeFormat.format(p.stopMs)}", style = MaterialTheme.typography.labelSmall, color = extras.textSecondary)
             }
             ProgressBar((now - p.startMs).toFloat() / p.durationMs.coerceAtLeast(1), Modifier.fillMaxWidth())
             if (showDescription) p.description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extras.textSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis) }
         }
         upcoming.forEachIndexed { i, p ->
             GuideRow(
-                time = timeFormat.format(Date(p.startMs)),
+                time = timeFormat.format(p.startMs),
                 title = p.title,
                 tag = if (i == 0) "Next" else null,
                 tagColor = extras.surfaces.containerMid,
@@ -493,7 +458,7 @@ private fun NowNext(
             earlier.forEach { p ->
                 val playable = channel != null && channel.canCatchUp(p, now)
                 GuideRow(
-                    time = timeFormat.format(Date(p.startMs)),
+                    time = timeFormat.format(p.startMs),
                     title = p.title,
                     tag = if (playable) "▶" else null,
                     tagColor = extras.selected,
@@ -568,7 +533,7 @@ private fun LiveChannelRow(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LogoBadge(channel.logo, channel.name, if (LocalConfiguration.current.screenHeightDp < 500) 40.dp else 44.dp)
+        LogoBadge(channel.logo, channel.name, if (screenInfo().heightDp < 500) 40.dp else 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -592,7 +557,7 @@ private fun LiveChannelRow(
             }
             if (nowPlaying != null) {
                 Text(nowPlaying.title, style = MaterialTheme.typography.bodySmall, color = extras.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val now = System.currentTimeMillis()
+                val now = top.iptv18.streams.core.data.nowMs()
                 ProgressBar((now - nowPlaying.startMs).toFloat() / nowPlaying.durationMs.coerceAtLeast(1), Modifier.fillMaxWidth(0.6f).padding(top = 4.dp))
             } else if (channel.catchupDays > 0) {
                 Text("Catch-up ${channel.catchupDays} days", style = MaterialTheme.typography.bodySmall, color = extras.textSecondary)
@@ -626,7 +591,7 @@ private fun LevelBars() {
 
 /** Vertical category list for wide layouts (Live TV, Movies, Series). */
 @Composable
-internal fun CategoryColumn(categories: List<CategoryItem>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun CategoryColumn(categories: List<CategoryItem>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val extras = StreamsThemeExtras.current
     LazyColumn(modifier.background(extras.surfaces.container), contentPadding = PaddingValues(vertical = 8.dp)) {
         items(categories, key = { it.id }) { c ->

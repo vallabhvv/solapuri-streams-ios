@@ -23,16 +23,6 @@ import top.iptv18.streams.core.database.ReminderEntity
 import top.iptv18.streams.core.database.StreamsDatabase
 import java.util.concurrent.TimeUnit
 
-/** A due reminder, shown as a pop-up in the app (or a notification when the app is not on screen). */
-data class Reminder(
-    val playlistId: Long,
-    val channelId: String,
-    val channelName: String,
-    val title: String,
-    val startMs: Long,
-    val remindAtMs: Long,
-)
-
 /**
  * TV guide › long press › Set reminder. A reminder fires [minutesBefore] the programme starts: while the app is on
  * screen it shows a pop-up (Watch / Dismiss); otherwise a notification that opens the channel.
@@ -61,7 +51,7 @@ class ReminderRepository(private val context: Context, private val db: StreamsDa
     }
 
     /** Takes the reminders that are due now (each is shown once). */
-    suspend fun takeDue(now: Long = System.currentTimeMillis()): List<Reminder> {
+    override suspend fun takeDue(now: Long): List<Reminder> {
         db.reminders().deleteOlderThan(now - 6 * 3_600_000L)
         return db.reminders().due(now).map { r ->
             remove(r.playlistId, r.channelId, r.startMs)
